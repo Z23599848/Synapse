@@ -66,13 +66,23 @@ async function tab(url,browserContextId){
   await until(()=>evaluate(sessionId,"document.readyState==='complete' && !!document.getElementById('identity') && !document.getElementById('identity').disabled"),"UI load");
   return {targetId,sessionId};
 }
+const failover=process.argv.includes('--failover');
+let selectedRoutes=0;
 async function connect(a,b,origins){
  const m=await createMailbox({origins});
  try{
+  let aConfig=m.offer,bConfig=m.answer;
+  if(failover){
+   const dead=await createMailbox({origins});await dead.close();
+   const select=(session,configs)=>evaluate(session,`r2.selectMailbox(${JSON.stringify(configs)},{allow:()=>true}).then(x=>{r2.selected=x.mailbox;return {index:x.index,attempts:x.attempts}})`);
+   const choices=await Promise.all([select(a,[dead.offer,m.offer]),select(b,[dead.answer,m.answer])]);
+   for(const choice of choices)assert.deepEqual(choice,{index:1,attempts:[{index:0,status:'unreachable'},{index:1,status:'available'}]});
+   selectedRoutes++;
+  }
   // Only pre-authorized route capabilities are passed by the harness; SDP never passes through CDP.
   const result=await Promise.all([
-   evaluate(a,`r2.offerViaMailbox(r2.peer,${JSON.stringify(m.offer)},{allow:()=>true}).then(()=>true)`),
-   evaluate(b,`r2.answerViaMailbox(r2.peer,${JSON.stringify(m.answer)},{allow:()=>true}).then(()=>true)`)
+   evaluate(a,`r2.offerViaMailbox(r2.peer,${failover?"r2.selected":JSON.stringify(aConfig)},{allow:()=>true}).then(()=>true)`),
+   evaluate(b,`r2.answerViaMailbox(r2.peer,${failover?"r2.selected":JSON.stringify(bConfig)},{allow:()=>true}).then(()=>true)`)
   ]);
   assert.deepEqual(result,[true,true]);
   const stats=m.stats();assert.ok(stats.offerSent&&stats.offerTaken&&stats.answerSent&&stats.answerTaken);
@@ -80,7 +90,7 @@ async function connect(a,b,origins){
  const rtt=await evaluate(a,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);return rtt;
 }
 async function init(s){
- return evaluate(s,`(async()=>{const {createIdentity}=await import('/src/identity/identity.mjs');const {PeerLab}=await import('/src/transport/session.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const {signContact}=await import('/src/discovery/contacts.mjs');const {createPersistentDNA}=await import('/src/dna/manifest.mjs');const {exportRecovery}=await import('/src/discovery/returning.mjs');const {offerViaMailbox,answerViaMailbox}=await import("/src/discovery/rendezvous.mjs");globalThis.r2={identity:await createIdentity(),PeerLab,DiscoveryNode,DNAReplica,signContact,createPersistentDNA,exportRecovery,offerViaMailbox,answerViaMailbox};return r2.identity.peerId})()`);
+ return evaluate(s,`(async()=>{const {createIdentity}=await import('/src/identity/identity.mjs');const {PeerLab}=await import('/src/transport/session.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const {signContact}=await import('/src/discovery/contacts.mjs');const {createPersistentDNA}=await import('/src/dna/manifest.mjs');const {exportRecovery}=await import('/src/discovery/returning.mjs');const {offerViaMailbox,answerViaMailbox,selectMailbox}=await import("/src/discovery/rendezvous.mjs");globalThis.r2={identity:await createIdentity(),PeerLab,DiscoveryNode,DNAReplica,signContact,createPersistentDNA,exportRecovery,offerViaMailbox,answerViaMailbox,selectMailbox};return r2.identity.peerId})()`);
 }
 async function attach(s,id,serve){
  return evaluate(s,`(()=>{const m=r2;m.node=new m.DiscoveryNode(m.identity);m.node.attach(${JSON.stringify(id)},m.peer.protocol);m.replica=new m.DNAReplica(m.node,{serve:${serve}});return true})()`);
@@ -124,7 +134,7 @@ try{
   const C=await tab(alt+"/lab/webrtc/",browserContextId),c=C.sessionId;
   const negatives=await evaluate(c,`(async()=>{const {importRecovery}=await import('/src/discovery/returning.mjs');const w=${JSON.stringify(recovery)},t=${JSON.stringify(trust)},opts={allow:()=>true,isRevoked:()=>false};const reject=async(fn,pattern)=>{try{await fn();return false}catch(e){return pattern.test(e.message)}};const expired=await reject(()=>importRecovery(w,t,{...opts,now:Date.now()+60000}),/Expired/);const revoked=await reject(()=>importRecovery(w,t,{...opts,isRevoked:()=>true}),/revoked/);const broken=JSON.parse(w);const dna=JSON.parse(broken.dna);dna.chunks[0][1]="AAAA";broken.dna=JSON.stringify(dna);const tampered=await reject(()=>importRecovery(JSON.stringify(broken),t,opts),/Corrupt/);return {expired,revoked,tampered}})()`);
   assert.deepEqual(negatives,{expired:true,revoked:true,tampered:true});
-  const newId=await evaluate(c,`(async()=>{const {prepareManualReturn}=await import('/src/discovery/returning.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const x=await prepareManualReturn(${JSON.stringify(recovery)},${JSON.stringify(trust)},{allow:()=>true,isRevoked:()=>false});const {offerViaMailbox,answerViaMailbox}=await import("/src/discovery/rendezvous.mjs");globalThis.r2={...x,DiscoveryNode,DNAReplica,offerViaMailbox,answerViaMailbox};return x.identity.peerId})()`);
+  const newId=await evaluate(c,`(async()=>{const {prepareManualReturn}=await import('/src/discovery/returning.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const x=await prepareManualReturn(${JSON.stringify(recovery)},${JSON.stringify(trust)},{allow:()=>true,isRevoked:()=>false});const {offerViaMailbox,answerViaMailbox,selectMailbox}=await import("/src/discovery/rendezvous.mjs");globalThis.r2={...x,DiscoveryNode,DNAReplica,offerViaMailbox,answerViaMailbox,selectMailbox};return x.identity.peerId})()`);
   assert.notEqual(newId,oldId);assert.notEqual(newId,bootstrapId);
   const noBootstrap=await evaluate(c,`(()=>{const n=new r2.DiscoveryNode(r2.identity);try{n.query(${JSON.stringify(bootstrapId)});return false}catch(e){return /bootstrap/.test(e.message)}finally{n.close()}})()`);
   assert.equal(noBootstrap,true);
@@ -134,7 +144,8 @@ try{
   assert.equal(await evaluate(c,`r2.replica.replicate(${JSON.stringify(bootstrapId)},${JSON.stringify(pin)})`),pin.networkId);
   assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
   await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
-  console.log(JSON.stringify({case:"R6-automatic-rendezvous",physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
+  if(failover)assert.equal(selectedRoutes,2);
+  console.log(JSON.stringify({case:failover?"R7-route-failover":"R6-automatic-rendezvous",selectedRoutes,preflightOnly:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
   await cmd("Target.disposeBrowserContext",{browserContextId});
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{
