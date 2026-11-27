@@ -1,0 +1,169 @@
+// P1 lab transport; synthetic messages only. No automatic discovery or relay.
+import {randomNonce, signSignal, verifySignal, ReplayGuard, signedBytes, digest} from "../identity/identity.mjs";
+const enc = new TextEncoder();
+export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000});
+const PEER = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^[A-Za-z0-9_-]{22}$/;
+function requireThat(ok, message) { if (!ok) throw Error(message); }
+function exact(o, keys) { return o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === keys.length && keys.every(k=>Object.hasOwn(o,k)); }
+export function parseFrame(wire, session, nextSeq) {
+  requireThat(typeof wire === "string" && wire.length <= LIMITS.frame && enc.encode(wire).length <= LIMITS.frame,"Frame size/type");
+  const f=JSON.parse(wire);
+  requireThat(exact(f,["v","type","session","seq","nonce"]) && f.v===1 && f.session===session &&
+    Number.isSafeInteger(f.seq) && f.seq===nextSeq && typeof f.nonce==="string" && TOKEN.test(f.nonce) &&
+    ["HELLO","PING","PONG"].includes(f.type),"Invalid frame");
+  return f;
+}
+
+// Reliable ordered channel protocol. Start only after verified signaling.
+export class LabChannel {
+  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame}={}) {
+    requireThat(TOKEN.test(session),"Invalid session");
+    this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;
+    this.tx=0; this.rx=0; this.helloSent=false; this.helloReceived=false; this.ready=false; this.closed=false; this.samples=[]; this.pending=null; this.receivedPings=0;
+    this.onOpen=()=>this.safe(()=>this.start());
+    this.onMessage=e=>this.safe(()=>this.receive(e.data));
+    this.onClose=()=>this.close("Channel closed");
+    this.onError=()=>this.close("Channel error");
+    channel.addEventListener("open",this.onOpen);
+    channel.addEventListener("message",this.onMessage);
+    channel.addEventListener("close",this.onClose);
+    channel.addEventListener("error",this.onError);
+    this.helloTimer=setTimeout(()=>this.close("HELLO timeout"),LIMITS.setupMs);
+    if(channel.readyState==="open") this.onOpen();
+  }
+  safe(fn) { if(this.closed)return; try{fn()}catch(e){this.close(e.message)} }
+  start() {
+    if(this.helloSent)return;
+    this.helloSent=true; this.send("HELLO",randomNonce()); this.maybeReady();
+  }
+  maybeReady() {
+    if(this.closed||this.ready||!this.helloSent||!this.helloReceived)return;
+    this.ready=true;clearTimeout(this.helloTimer);this.onStatus("ready");
+  }
+  send(type,nonce) {
+    requireThat(!this.closed && this.channel.readyState==="open","Channel not open");
+    const wire=JSON.stringify({v:1,type,session:this.session,seq:++this.tx,nonce});
+    const bytes=enc.encode(wire).length, limit=this.maxMessage();
+    requireThat(bytes<=LIMITS.frame && (limit===0||bytes<=limit) && this.channel.bufferedAmount+bytes<=LIMITS.queue,"Backpressure or message limit");
+    this.channel.send(wire);
+  }
+  receive(wire) {
+    const f=parseFrame(wire,this.session,this.rx+1);
+    this.rx++;
+    if(!this.helloReceived){
+      requireThat(f.type==="HELLO","Expected HELLO");
+      this.helloReceived=true;
+      this.maybeReady();return;
+    }
+    requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
+    if(f.type==="PING"){
+      requireThat(++this.receivedPings<=LIMITS.samples,"Receive sample limit");
+      this.send("PONG",f.nonce);return;
+    }
+    requireThat(f.type==="PONG" && this.pending && f.nonce===this.pending.nonce,"Unexpected PONG");
+    const p=this.pending;this.pending=null;clearTimeout(p.timer);
+    const elapsed=performance.now()-p.start;
+    this.samples.push(elapsed);p.resolve(elapsed);this.onSample(elapsed,this.samples.length);
+  }
+  ping() {
+    requireThat(this.ready && !this.closed && !this.pending && this.samples.length<LIMITS.samples,"Ping not allowed");
+    return new Promise((resolve,reject)=>{
+      const nonce=randomNonce();
+      this.pending={nonce,start:performance.now(),resolve,reject,timer:setTimeout(()=>this.close("Ping timeout"),LIMITS.pingMs)};
+      try{this.send("PING",nonce)}catch(e){this.close(e.message)}
+    });
+  }
+  close(reason="Closed") {
+    if(this.closed)return;
+    this.closed=true;this.ready=false;clearTimeout(this.helloTimer);
+    if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
+    for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
+    try{this.channel.close()}catch{}
+    this.onStatus(reason);
+  }
+}
+function waitForIce(pc) {
+  if(pc.iceGatheringState==="complete")return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    let timer;
+    function done(error){clearTimeout(timer);pc.removeEventListener("icegatheringstatechange",change);pc.removeEventListener("connectionstatechange",change);error?reject(error):resolve()}
+    function change(){if(pc.iceGatheringState==="complete")done();else if(["closed","failed"].includes(pc.connectionState))done(Error("ICE aborted"))}
+    timer=setTimeout(()=>done(Error("ICE gathering timeout")),LIMITS.setupMs);
+    pc.addEventListener("icegatheringstatechange",change);pc.addEventListener("connectionstatechange",change);change();
+  });
+}
+export class PeerLab {
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, pcFactory=config=>new RTCPeerConnection(config)}={}) {
+    requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
+    this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
+    this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
+    this.pc.addEventListener("connectionstatechange",()=>{
+      if(["failed","closed","disconnected"].includes(this.pc.connectionState))this.close("Peer "+this.pc.connectionState);
+    });
+    this.pc.addEventListener("datachannel",e=>{
+      if(this.channel||this.role!=="answer"||e.channel.label!=="synapse-p1"||!e.channel.ordered||e.channel.maxRetransmits!==null||e.channel.maxPacketLifeTime!==null){e.channel.close();this.close("Unexpected channel");return}
+      this.attach(e.channel);
+    });
+  }
+  attach(c){this.channel=c;this.activate()}
+  activate(){
+    if(!this.verified||!this.channel||this.protocol||this.closed)return;
+    this.protocol=new LabChannel(this.channel,this.session,{maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
+      if(s==="ready"){this.state="ready";this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
+    }});
+  }
+  ensureLive(){requireThat(!this.closed,"Session closed")}
+  async makeWire(role,sdp,offerDigest){
+    const now=Date.now();
+    return signSignal(this.identity,{role,sessionId:this.session,senderPeerId:this.identity.peerId,recipientPeerId:this.peerId,issuedAtUtc:new Date(now).toISOString(),expiresAtUtc:new Date(now+300000).toISOString(),nonce:randomNonce(),offerDigest,sdp},now);
+  }
+  async offer(){
+    try{
+      requireThat(this.state==="new"&&!this.closed,"Invalid offer state");
+      this.state="making-offer";this.role="offer";this.session=randomNonce();
+      this.attach(this.pc.createDataChannel("synapse-p1",{ordered:true}));
+      await this.pc.setLocalDescription(await this.pc.createOffer());await waitForIce(this.pc);this.ensureLive();
+      const wire=await this.makeWire("offer",this.pc.localDescription.sdp,"");
+      this.offerDigest=await digest(signedBytes(JSON.parse(wire).body));this.ensureLive();this.state="waiting-answer";this.onStatus(this.state);
+      // Human copy/paste has a distinct bounded wait; signature expires in five minutes.
+      this.setupTimer=setTimeout(()=>this.close("Signaling expired"),300000);return wire;
+    }catch(e){this.close(e.message);throw e}
+  }
+  async answer(wire){
+    try{
+      requireThat(this.state==="new"&&!this.closed,"Invalid answer state");this.state="verifying-offer";this.role="answer";
+      const v=await verifySignal(wire,{peerId:this.peerId,localPeerId:this.identity.peerId,role:"offer"},this.guard);this.ensureLive();
+      this.session=v.body.sessionId;this.offerDigest=v.digest;
+      await this.pc.setRemoteDescription({type:"offer",sdp:v.body.sdp});
+      await this.pc.setLocalDescription(await this.pc.createAnswer());await waitForIce(this.pc);this.ensureLive();
+      const response=await this.makeWire("answer",this.pc.localDescription.sdp,this.offerDigest);this.ensureLive();this.verified=true;this.state="answer-created";
+      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),300000);this.onStatus(this.state);this.activate();return response;
+    }catch(e){this.close(e.message);throw e}
+  }
+  async accept(wire){
+    try{
+      requireThat(this.state==="waiting-answer"&&!this.closed,"Invalid accept state");this.state="verifying-answer";
+      const v=await verifySignal(wire,{peerId:this.peerId,localPeerId:this.identity.peerId,role:"answer",sessionId:this.session,offerDigest:this.offerDigest},this.guard);this.ensureLive();
+      clearTimeout(this.setupTimer);
+      // Signature and pinned peer are verified before installing channel listeners.
+      // Install before setRemoteDescription can trigger early open/message events.
+      this.verified=true;this.state="connecting";
+      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),LIMITS.setupMs);
+      this.onStatus(this.state);this.activate();
+      await this.pc.setRemoteDescription({type:"answer",sdp:v.body.sdp});this.ensureLive();
+    }catch(e){this.close(e.message);throw e}
+  }
+  ping(){requireThat(this.protocol&&this.state==="ready","Not authenticated and ready");return this.protocol.ping()}
+  async stats(){
+    const report=await this.pc.getStats();const pairs=[...report.values()].filter(x=>x.type==="transport"&&x.selectedCandidatePairId);
+    const pair=pairs.length?report.get(pairs[0].selectedCandidatePairId):undefined;
+    return {localCandidateType:pair?report.get(pair.localCandidateId)?.candidateType??null:null,remoteCandidateType:pair?report.get(pair.remoteCandidateId)?.candidateType??null:null,setupElapsedMs:this.readyAt===null?null:this.readyAt-this.startedAt,transportBytesSent:pair?.bytesSent??null,transportBytesReceived:pair?.bytesReceived??null,samples:this.protocol?.samples.slice()??[]};
+  }
+  close(reason="Closed"){
+    if(this.closed)return;
+    this.closed=true;this.state="closed";clearTimeout(this.setupTimer);
+    if(this.protocol)this.protocol.close(reason);else try{this.channel?.close()}catch{}
+    try{this.pc.close()}catch{}this.onStatus(reason);
+  }
+}

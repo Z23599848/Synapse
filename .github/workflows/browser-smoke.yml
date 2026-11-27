@@ -1,0 +1,21 @@
+name: P1 browser smoke test
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, engineering/p1-identity-prototype]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version
+      - name: Real Chromium WebRTC smoke test
+        run: node tests/browser/webrtc-smoke.mjs
