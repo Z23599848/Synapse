@@ -1,5 +1,5 @@
 # P1 engineering work sequence (proposed)
-Parent issues are canonical; this is a finer-grained execution checklist, not an additional duplicate backlog. Dependencies and gate remain in registry and ROADMAP. Work below is design-ready, implementation waits for P0 gate review.
+Parent issues are canonical; this is a finer-grained execution checklist, not an additional duplicate backlog. Dependencies and gate remain in registry and ROADMAP. P0 baseline review completed; P1 lab implementation is underway. This checklist retains acceptance criteria; current evidence is in P1-EXECUTION-STATUS.md and P1-KANBAN.md.
 
 | Task ID | Parent | Deliverable | Depends on | Acceptance |
 |---|---|---|---|---|
@@ -16,3 +16,5 @@ Parent issues are canonical; this is a finer-grained execution checklist, not an
 | P1-11 | #23 LEGAL-001 | Preliminary consent, data and licence review | P0 | candidate obligations and questions recorded; final review after CMP-001 evidence |
 
 Cross-cutting SEC-001/EVAL-001 and preliminary legal research can begin before their final gate; no release sign-off implied. Do not close parent issues merely because this design is complete. Split into new issues only when ownership and interface boundaries justify it, keeping traceability current.
+
+P1-08 checkpoint: R2–R8 lab evidence verified through d47f4dc. Next bounded task R9 (proposed): capability acquisition for discovered route hints, with independently approved peer/provider policy, expiry, replay/consent tests and real-browser evidence. No new requirement ID; map to GOV-001/NET-002 and retain all existing acceptance. Asymmetric/mid-handshake failover and full cold start remain separate open cases. P1-06 remains owner-deferred, not passed; P1-09 follows prerequisite review.
