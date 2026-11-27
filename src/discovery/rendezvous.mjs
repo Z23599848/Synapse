@@ -20,7 +20,9 @@ async function request(c,action,wire,allow,deadline){
  const res=await fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action,wire}),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(Math.max(1,Math.min(5000,Math.ceil(deadline-performance.now()))))});
  live(allow,deadline);
  if(res.status===204)return null;
- check(res.status===200,"Mailbox rejected request ("+res.status+")");
+ if(res.status===410||res.status===503){await res.body?.cancel().catch(()=>{});live(allow,deadline);throw new MailboxUnavailable(res.status)}
+ if(res.status!==200){await res.body?.cancel().catch(()=>{});throw Error("Mailbox rejected request ("+res.status+")")}
+
  return readBounded(res);
 }
 async function take(c,action,allow,deadline){
@@ -123,4 +125,64 @@ export async function prepareCoordinatedSelection(identity,routes,{networkId,off
   check(index>=0,"No jointly reachable trusted mailbox");
   return {mailbox:{...candidates[index]},index};
  }});
+}
+
+// SR-05b: only explicit mailbox unavailability is eligible for coordinated retry.
+class MailboxUnavailable extends Error{
+ constructor(status){super("Mailbox unavailable ("+status+")");this.name="MailboxUnavailable"}
+}
+const outcomeFields=["v","plan","round","attempt","sender","recipient","status","session","issued","expires"];
+const outcomeBytes=b=>enc.encode(JSON.stringify(["synapse/p1/attempt-outcome/v1",...outcomeFields.map(k=>b[k])]));
+export const RETRY_LIMITS=Object.freeze({attempts:2,exchangeMs:10000});
+async function exchangeBounded(exchange,wire,attempt){
+ const controller=new AbortController();let timer;
+ try{return await Promise.race([
+  Promise.resolve().then(()=>exchange(wire,{attempt,signal:controller.signal})),
+  new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("Retry control exchange timeout"))},RETRY_LIMITS.exchangeMs)})
+ ])}finally{clearTimeout(timer);controller.abort()}
+}
+export async function runCoordinatedRetry(identity,routes,{networkId,offerPeer,answerPeer,round,allow=()=>false,createPeer,exchange,clock=Date.now}={}){
+ for(const id of [networkId,offerPeer,answerPeer,identity.peerId])validId(id);
+ decode64(round,16);check(offerPeer!==answerPeer&&[offerPeer,answerPeer].includes(identity.peerId),"Invalid retry participants");
+ check(typeof allow==="function"&&allow()===true,"Rendezvous consent required");
+ check(typeof createPeer==="function"&&typeof exchange==="function"&&typeof clock==="function","Retry control path and peer factory required");
+ check(Array.isArray(routes)&&routes.length===RETRY_LIMITS.attempts,"Retry route budget");
+ const candidates=routes.map(config);
+ check(new Set(candidates.map(c=>c.url)).size===candidates.length&&new Set(candidates.map(c=>c.token)).size===candidates.length,"Retry requires distinct mailbox configurations");
+ const isOffer=identity.peerId===offerPeer,other=isOffer?answerPeer:offerPeer;
+ const plan=await digest(enc.encode(JSON.stringify(["synapse/p1/retry-plan/v1",networkId,offerPeer,answerPeer,round,candidates.map(c=>c.url)])));
+ const seen=new Set(),sessions=new Set();
+ for(let attempt=0;attempt<candidates.length;attempt++){
+  check(allow()===true,"Rendezvous consent required");
+  const peer=createPeer();let keep=false;
+  try{
+   check(peer&&typeof peer.close==="function"&&peer.identity===identity&&peer.peerId===other&&peer.state==="new"&&!peer.closed&&peer.session===null&&!seen.has(peer),"Fresh pinned peer required");
+   seen.add(peer);
+   let status="ready",session=null;
+   try{
+    await (isOffer?offerViaMailbox:answerViaMailbox)(peer,candidates[attempt],{allow});
+    check(peer.state==="ready"&&!peer.closed,"Peer not ready");
+    session=peer.session;decode64(session,16);check(!sessions.has(session),"Repeated session");
+   }catch(e){status=e instanceof MailboxUnavailable?"unavailable":"fatal";session=null;peer.close("Attempt failed")}
+   if(peer.session!==null){check(!sessions.has(peer.session),"Repeated session");sessions.add(peer.session)}
+   check(allow()===true,"Rendezvous consent required");
+   const issued=clock(),body={v:1,plan,round,attempt,sender:identity.peerId,recipient:other,status,session,issued,expires:issued+COORDINATED_LIMITS.ttl};
+   reportTime(body,issued);
+   const wire=JSON.stringify({body,spki:identity.spki,signature:encode64(await crypto.subtle.sign(reportAlg,identity.privateKey,outcomeBytes(body)))});
+   check(enc.encode(wire).length<=COORDINATED_LIMITS.wire,"Retry outcome cap");reportTime(body,clock());check(allow()===true,"Rendezvous consent required");
+   const remote=await exchangeBounded(exchange,wire,attempt);
+   check(typeof remote==="string"&&remote.length<=COORDINATED_LIMITS.wire&&enc.encode(remote).length<=COORDINATED_LIMITS.wire,"Retry outcome cap");
+   const x=JSON.parse(remote);check(exact(x,["body","spki","signature"])&&exact(x.body,outcomeFields),"Invalid retry outcome");
+   const b=x.body;check(b.v===1&&b.plan===plan&&b.round===round&&b.attempt===attempt&&b.sender===other&&b.recipient===identity.peerId,"Retry outcome plan or peer mismatch");
+   check(["ready","unavailable","fatal"].includes(b.status),"Invalid retry status");
+   if(b.status==="ready")decode64(b.session,16);else check(b.session===null,"Invalid retry session");
+   reportTime(b,clock());const spki=decode64(x.spki,91);check(await digest(spki)===other,"Retry outcome key mismatch");
+   const key=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+   check(await crypto.subtle.verify(reportAlg,key,decode64(x.signature,64),outcomeBytes(b)),"Invalid retry outcome signature");
+   reportTime(body,clock());reportTime(b,clock());check(allow()===true,"Rendezvous consent required");
+   check(status!=="fatal"&&b.status!=="fatal","Fatal rendezvous outcome");
+   if(status==="ready"&&b.status==="ready"){check(session===b.session&&peer.state==="ready"&&!peer.closed,"Retry session mismatch or closed");keep=true;return {peer,index:attempt,attempts:attempt+1}}
+  }finally{if(!keep&&peer&&typeof peer.close==="function")peer.close("Discarded rendezvous attempt")}
+ }
+ throw Error("Retry budget exhausted");
 }

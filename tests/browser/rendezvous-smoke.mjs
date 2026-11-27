@@ -69,8 +69,9 @@ async function tab(url,browserContextId){
 const failover=process.argv.includes('--failover');
 let selectedRoutes=0;
 const coordinated=process.argv.includes('--coordinated');
-assert.ok(!(coordinated&&failover));
-let coordinatedResult=null;
+const retry=process.argv.includes('--retry');
+assert.ok([coordinated,failover,retry].filter(Boolean).length<=1);
+let coordinatedResult=null,retryResult=null;
 async function connect(a,b,origins){
  const m=await createMailbox({origins});
  try{
@@ -118,6 +119,27 @@ async function coordinatedConnect(a,b,origins,plan){
   coordinatedResult={vectors,selected,skippedSDP:false,reportExchange:"authenticated-webrtc",controlPreprovisioned:true};
  }finally{
   await asymmetric.close();await common.close();
+  await Promise.all([a,b].map(s=>evaluate(s,"(()=>{r2.control.close();return r2.control.closed})()")));
+ }
+ const rtt=await evaluate(a,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);return rtt;
+}
+async function retryConnect(a,b,origins,plan){
+ await connect(a,b,origins);
+ // Both sides retain an independently established authenticated control channel.
+ for(const session of [a,b])await evaluate(session,`(()=>{r2.control=r2.peer;r2.outcomes=new Map();r2.waiters=new Map();r2.attemptPeers=[];r2.control.protocol.setDiscoveryHandler(w=>{const n=JSON.parse(w).body.attempt;if(!Number.isInteger(n)||n<0||n>1||r2.outcomes.has(n))throw Error("Unexpected retry outcome");r2.outcomes.set(n,w);r2.waiters.get(n)?.(w)});return true})()`);
+ const failed=await createMailbox({origins,signalStatus:(_role,action,state)=>((action==="take-answer"&&state.offerTaken)||(action==="answer"&&state.offerTaken))?503:204});
+ const fresh=await createMailbox({origins});
+ try{
+  const run=(session,configs)=>evaluate(session,`(async()=>{const {runCoordinatedRetry}=await import('/src/discovery/rendezvous.mjs');const result=await runCoordinatedRetry(r2.identity,${JSON.stringify(configs)},{...${JSON.stringify(plan)},allow:()=>true,createPeer:()=>{const p=new r2.PeerLab(r2.identity,r2.control.peerId);r2.attemptPeers.push(p);return p},exchange:(wire,{attempt,signal})=>{r2.control.protocol.sendDiscovery(wire);if(r2.outcomes.has(attempt))return r2.outcomes.get(attempt);return new Promise((resolve,reject)=>{const abort=()=>{r2.waiters.delete(attempt);reject(Error("Control exchange aborted"))};signal.addEventListener("abort",abort,{once:true});r2.waiters.set(attempt,w=>{signal.removeEventListener("abort",abort);r2.waiters.delete(attempt);resolve(w)})})}});r2.peer=result.peer;return {index:result.index,attempts:result.attempts,firstClosed:r2.attemptPeers[0].closed,secondReady:r2.peer.state==="ready",freshSession:r2.attemptPeers[0].session!==r2.peer.session,session:r2.peer.session,firstSession:r2.attemptPeers[0].session}})()`);
+  const results=await Promise.all([run(a,[failed.offer,fresh.offer]),run(b,[failed.answer,fresh.answer])]);
+  for(const x of results){assert.equal(x.index,1);assert.equal(x.attempts,2);assert.equal(x.firstClosed,true);assert.equal(x.secondReady,true);assert.equal(x.freshSession,true);assert.ok(x.firstSession)}
+  assert.equal(results[0].session,results[1].session);assert.equal(results[0].firstSession,results[1].firstSession);
+  const rejected=failed.stats(),used=fresh.stats();
+  assert.ok(rejected.offerSent&&rejected.offerTaken&&!rejected.answerSent&&!rejected.answerTaken);
+  assert.ok(used.offerSent&&used.offerTaken&&used.answerSent&&used.answerTaken);
+  retryResult={attempts:[2,2],selected:[1,1],firstSessionsClosed:true,freshMatchingSession:true,offerConsumedBeforeFailure:true,answerNotSentOnFailedRoute:true,reportExchange:"authenticated-webrtc",controlPreprovisioned:true};
+ }finally{
+  await failed.close();await fresh.close();
   await Promise.all([a,b].map(s=>evaluate(s,"(()=>{r2.control.close();return r2.control.closed})()")));
  }
  const rtt=await evaluate(a,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);return rtt;
@@ -172,13 +194,14 @@ try{
   const noBootstrap=await evaluate(c,`(()=>{const n=new r2.DiscoveryNode(r2.identity);try{n.query(${JSON.stringify(bootstrapId)});return false}catch(e){return /bootstrap/.test(e.message)}finally{n.close()}})()`);
   assert.equal(noBootstrap,true);
   await evaluate(b,`(()=>{r2.peer=new r2.PeerLab(r2.identity,${JSON.stringify(newId)});return true})()`);
-  const rtt=coordinated?await coordinatedConnect(c,b,[new URL(url).origin,alt],{networkId:pin.networkId,offerPeer:newId,answerPeer:bootstrapId,round:randomNonce()}):await connect(c,b,[new URL(url).origin,alt]);await attach(c,bootstrapId,false);await attach(b,newId,true);
+  const plan={networkId:pin.networkId,offerPeer:newId,answerPeer:bootstrapId,round:randomNonce()};
+  const rtt=retry?await retryConnect(c,b,[new URL(url).origin,alt],plan):coordinated?await coordinatedConnect(c,b,[new URL(url).origin,alt],plan):await connect(c,b,[new URL(url).origin,alt]);await attach(c,bootstrapId,false);await attach(b,newId,true);
   await evaluate(b,"r2.replica.install(r2.bundle,r2.pin)");
   assert.equal(await evaluate(c,`r2.replica.replicate(${JSON.stringify(bootstrapId)},${JSON.stringify(pin)})`),pin.networkId);
   assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
   await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
   if(failover)assert.equal(selectedRoutes,2);
-  console.log(JSON.stringify({case:coordinated?"SR05a-coordinated-preflight":failover?"R7-route-failover":"R6-automatic-rendezvous",coordinatedResult,controlStoppedBeforePing:coordinated,selectedRoutes,preflightOnly:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
+  console.log(JSON.stringify({case:retry?"SR05b-fresh-attempt-retry":coordinated?"SR05a-coordinated-preflight":failover?"R7-route-failover":"R6-automatic-rendezvous",coordinatedResult,retryResult,controlStoppedBeforePing:coordinated||retry,selectedRoutes,preflightOnly:!retry,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
   await cmd("Target.disposeBrowserContext",{browserContextId});
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{

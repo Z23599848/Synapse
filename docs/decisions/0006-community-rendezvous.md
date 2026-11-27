@@ -21,3 +21,5 @@ SR-03 lab verified and merged #31 (4022c9e). SR-04a candidate persists capabilit
 SR-04a verified and merged #32 (4039470). SR-04b candidate persists observed signed route sequence/withdrawal high-water marks in IndexedDB instead of relying on volatile caches. No automatic propagation of withdrawals or production design approval; see ../experiments/P1-PERSISTENT-ROUTES.md.
 
 SR-04b lab-verified and merged #33 (aa4d56c). SR-05a proposed bilateral preflight intersection replaces independent first-reachable selection when an authorized control path can exchange signed reports. New round and ordered URL list are independently supplied; no provider trust learned from reports. No production decision, no atomic agreement or mid-handshake retry. See ../experiments/P1-COORDINATED-FAILOVER.md.
+
+SR-05a merged #34 (07e5fad). SR-05b candidate chooses bounded two-attempt retry with fresh mailbox/session instead of reusing one-shot state. Only explicit signaling HTTP 410/503 permits retry; ambiguous transport/security failures fail closed. Independent report path required; no production acceptance. See ../experiments/P1-FRESH-ATTEMPT-RETRY.md.

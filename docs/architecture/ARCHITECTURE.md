@@ -35,3 +35,5 @@ SR-03 merged #31. SR-04a proposed origin-local capability replay storage uses at
 SR-04a merged #32; SR-04b candidate adds origin-local route sequence/withdrawal high-water marks with optional discovery and acquisition integration. No global revocation, cross-origin state or durable publisher identity. See ../experiments/P1-PERSISTENT-ROUTES.md.
 
 SR-04b verified and merged #33. SR-05a proposes bilateral signed availability reports and deterministic route intersection over an independently authorized control path. No new mandatory operator service, but report delivery is an explicit dependency; no automatic retry or cold-start guarantee. See ../experiments/P1-COORDINATED-FAILOVER.md.
+
+SR-05a verified and merged #34. SR-05b candidate coordinates fresh attempts via signed outcomes exchanged through an independently authorized control path. Separate candidate PeerLab per attempt; only both matching ready reports allow local return. Does not guarantee atomic agreement or recover loss of the control path; no mandatory new central service. See ../experiments/P1-FRESH-ATTEMPT-RETRY.md.

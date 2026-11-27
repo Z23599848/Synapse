@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createMailbox} from "./support/rendezvous-mailbox.mjs";
-import {offerViaMailbox,answerViaMailbox,selectMailbox,prepareCoordinatedSelection} from "../src/discovery/rendezvous.mjs";
+import {offerViaMailbox,answerViaMailbox,selectMailbox,prepareCoordinatedSelection,runCoordinatedRetry} from "../src/discovery/rendezvous.mjs";
 async function send(c,action,wire=""){return fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action,wire})})}
 test("one-shot role isolation, ordering and replay rejection",async t=>{
  const m=await createMailbox({origins:[]});t.after(m.close);
@@ -153,4 +153,86 @@ test("coordinated preflight fails closed for no common route and authorization d
  await assert.rejects(prepareCoordinatedSelection(p.a,[{...p.ar[0],token:"x".repeat(43)},p.ar[1]],p.plan),/403/);
  assert.equal(p.boxes[1].stats().requests,before);
  await assert.rejects(prepareCoordinatedSelection(p.a,p.ar,{...p.plan,allow:()=>false}),/consent/);
+});
+
+async function retryPair(t,{firstStatus=503,secondStatus=204,mutate=(w)=>w,wrongSession=false}={}){
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]);
+ const fail=status=>(_role,action,state)=>((action==="take-answer"&&state.offerSent)||(action==="answer"&&state.offerTaken))?status:204;
+ const boxes=await Promise.all([firstStatus,secondStatus].map(status=>createMailbox({origins:[],signalStatus:fail(status)})));
+ t.after(async()=>{await Promise.all(boxes.map(m=>m.close()))});
+ const plan={networkId,offerPeer:a.peerId,answerPeer:b.peerId,round:randomNonce(),allow:()=>true};
+ const pending=new Map(),reports=[],peers=[[],[]];
+ const exchange=(side)=>(wire,{attempt})=>new Promise((resolve)=>{
+  reports.push({side,attempt,wire});const prior=pending.get(attempt);
+  if(prior){pending.delete(attempt);prior.resolve(mutate(wire,side,attempt));resolve(mutate(prior.wire,prior.side,attempt))}
+  else pending.set(attempt,{resolve,wire,side});
+ });
+ function factory(identity,peerId,side){
+  const peer={identity,peerId,state:"new",closed:false,session:null,
+   async offer(){this.session=randomNonce();return this.session},
+   async answer(w){this.session=wrongSession?randomNonce():w;this.state="ready";return w},
+   async accept(w){assert.equal(w,this.session);this.state="ready"},
+   close(){this.closed=true;this.state="closed"}
+  };peers[side].push(peer);return peer;
+ }
+ const ar=boxes.map(m=>m.offer),br=boxes.map(m=>m.answer);
+ const run=(options={})=>Promise.allSettled([
+  runCoordinatedRetry(a,ar,{...plan,createPeer:()=>factory(a,b.peerId,0),exchange:exchange(0),...options}),
+  runCoordinatedRetry(b,br,{...plan,createPeer:()=>factory(b,a.peerId,1),exchange:exchange(1),...options})
+ ]);
+ return {a,b,ar,br,plan,boxes,peers,reports,run};
+}
+test("coordinated retry discards failed handshake and establishes distinct second session",async t=>{
+ const p=await retryPair(t),result=await p.run();
+ assert.ok(result.every(x=>x.status==="fulfilled"&&x.value.index===1&&x.value.attempts===2));
+ for(const peers of p.peers){assert.equal(peers.length,2);assert.equal(peers[0].closed,true);assert.equal(peers[1].closed,false);assert.notEqual(peers[0].session,peers[1].session)}
+ assert.equal(p.peers[0][1].session,p.peers[1][1].session);
+ assert.equal(p.boxes[0].stats().offerTaken,true);assert.equal(p.boxes[0].stats().answerSent,false);assert.equal(p.boxes[1].stats().answerTaken,true);
+ assert.equal(p.reports.length,4);
+ for(const {wire} of p.reports)for(const c of [...p.ar,...p.br])assert.ok(!wire.includes(c.token));
+});
+test("fatal authorization rejection prevents coordinated fallback",async t=>{
+ const p=await retryPair(t,{firstStatus:403}),result=await p.run();
+ assert.ok(result.every(x=>x.status==="rejected"&&/Fatal/.test(x.reason.message)));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+});
+test("tampered outcome and different attempt are rejected before second route",async t=>{
+ for(const field of ["status","attempt"]){
+  const p=await retryPair(t,{mutate:w=>{const x=JSON.parse(w);x.body[field]=field==="status"?"fatal":1;return JSON.stringify(x)}});
+  const result=await p.run();assert.ok(result.every(x=>x.status==="rejected"&&/signature|mismatch/.test(x.reason.message)));
+  assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+ }
+});
+test("two unavailable attempts exhaust budget without reusing mailbox",async t=>{
+ const p=await retryPair(t,{secondStatus:410}),result=await p.run();
+ assert.ok(result.every(x=>x.status==="rejected"&&/budget exhausted/.test(x.reason.message)));
+ assert.ok(p.peers.every(xs=>xs.length===2&&xs.every(x=>x.closed)));
+ assert.ok(p.boxes.every(m=>m.stats().offerSent&&m.stats().offerTaken&&!m.stats().answerSent));
+});
+test("ready reports must name the same session",async t=>{
+ const p=await retryPair(t,{firstStatus:204,wrongSession:true}),result=await p.run();
+ assert.ok(result.every(x=>x.status==="rejected"&&/session mismatch/.test(x.reason.message)));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+});
+test("retry requires consent, distinct routes and authorized control exchange",async t=>{
+ const p=await retryPair(t);const opts={...p.plan,createPeer:()=>{throw Error("must not create")},exchange:()=>{throw Error("must not exchange")}};
+ await assert.rejects(runCoordinatedRetry(p.a,p.ar,{...opts,allow:()=>false}),/consent/);
+ await assert.rejects(runCoordinatedRetry(p.a,p.ar,{...opts,exchange:undefined}),/control path/);
+ await assert.rejects(runCoordinatedRetry(p.a,[p.ar[0],p.ar[0]],opts),/distinct/);
+ assert.ok(p.boxes.every(m=>m.stats().requests===0));
+});
+
+test("retry outcome expiry during control exchange stops both peers",async t=>{
+ let now=Date.now();
+ const p=await retryPair(t,{mutate:(w,_side,attempt)=>{if(attempt===0)now+=15000;return w}});
+ const result=await p.run({clock:()=>now});
+ assert.ok(result.every(x=>x.status==="rejected"&&/Expired/.test(x.reason.message)));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+});
+test("missing control response times out, aborts exchange and never retries",async t=>{
+ const p=await retryPair(t);const signals=[];
+ const result=await p.run({exchange:(_wire,{signal})=>{signals.push(signal);return new Promise(()=>{})}});
+ assert.ok(result.every(x=>x.status==="rejected"&&/control exchange timeout/.test(x.reason.message)));
+ assert.equal(signals.length,2);assert.ok(signals.every(s=>s.aborted));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
 });
