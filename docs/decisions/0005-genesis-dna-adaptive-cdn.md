@@ -1,5 +1,5 @@
 # ADR-0005 — Genesis, Eve and adaptive peer distribution
-Status: owner-directed architectural concept, detailed protocol proposed; not implemented. Related GOV-001 #3, NET-002 #8, STO-002 #10, OPS-001 #22, SEC-001 #19. Owner specified first node Genesis, second Eve, all peers both clients and eligible servers, network continuity through replicated DNA, and network-latency-based rather than GPS-based CDN placement.
+Status: owner-directed architectural concept; bounded G3–G5 lab increments implemented in draft PR #28, target architecture remains proposed. Related GOV-001 #3, NET-002 #8, STO-002 #10, OPS-001 #22, SEC-001 #19. Owner specified first node Genesis, second Eve, all peers both clients and eligible servers, network continuity through replicated DNA, and network-latency-based rather than GPS-based CDN placement.
 
 ## Model
 Genesis initializes the network and its first signed manifest. Eve obtains and verifies the network DNA from Genesis and replicates eligible artifacts. Later peers discover reachable peers and fetch verified data from either or multiple holders. Genesis is a historical role, not a permanently privileged runtime coordinator. Every consenting peer can serve bounded requests as well as consume them. No guaranteed background execution in a browser.
@@ -14,3 +14,5 @@ One live peer can preserve network lineage only if it retains complete required 
 
 ## Next increments
 G3: Genesis publishes synthetic signed manifest and chunks; Eve verifies and replicates; Genesis goes offline; third peer retrieves through Eve with integrity verification; test corrupt/missing chunk, expiry and no reachable bootstrap. G4: simulate RTT-based neighborhoods with bounded replication, two-holder target, churn and failover; compare measured throughput and placement stability. G5: test durable restart and independent distribution with explicit constraints. Use existing issue IDs and add traceability evidence. Physical cross-device/WAN cases remain deferred, independent review remains required. No deployment or real user data.
+
+Current evidence: G3 verified peer DNA retrieval after Genesis departure; G4/G4.2 placement and repair tested with simulated links; G5 bounded origin-local storage restoration tested. R2–R8 extend returning-client and delivery experiments. No claim that production adaptive CDN, global durable state or automatic cold start is complete. See ../planning/P1-EXECUTION-STATUS.md.
