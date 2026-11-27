@@ -1,3 +1,4 @@
+import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS} from "../src/identity/delegation.mjs";
 import {provisionPersistentIdentity,openPersistentIdentity} from "../src/identity/persistent.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -129,4 +130,105 @@ test("consent revoked after commit does not erase or replace the slot",async()=>
  assert.equal(state.writes,1);assert.ok(state.record);
  await assert.rejects(provisionPersistentIdentity({factory,allow:allowIdentity}),/already provisioned/);
  assert.equal(state.writes,1);
+});
+
+const delegationScope="device-auth";
+async function delegationFixture(){
+ const [root,device,verifier,replacement]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+ let time=Date.now();
+ const clock=()=>time,allow=()=>true;
+ const options={rootPeerId:root.peerId,scope:delegationScope,verifierPeerId:verifier.peerId,clock,allow};
+ const issue=(identity=device,extra={})=>issueDeviceAuthorization(root,{deviceSpki:identity.spki,scope:delegationScope,clock,allow,...extra});
+ const certificate=await issue();
+ return {root,device,verifier,replacement,options,certificate,issue,advance:ms=>{time+=ms}};
+}
+test("independently pinned root authorizes device with fresh proof of possession",async()=>{
+ const {root,device,options,certificate}=await delegationFixture();
+ const verified=await verifyDeviceAuthorization(certificate,options);
+ assert.equal(verified.body.root,root.peerId);assert.equal(verified.body.device,device.peerId);assert.ok(Object.isFrozen(verified.body));
+ const v=await prepareDeviceVerifier(certificate,options);
+ const proof=await proveDeviceAuthorization(device,certificate,v.challenge,options);
+ const accepted=await v.verify(proof);
+ assert.equal(accepted.root,root.peerId);assert.equal(accepted.device,device.peerId);assert.equal(accepted.certificateHash,verified.hash);
+ assert.equal(accepted.scope,delegationScope);assert.equal(accepted.seq,1);
+ await assert.rejects(v.verify(proof),/already used/);
+});
+test("device certificate rejects substituted root, device key, scope and tampering",async()=>{
+ const {root,replacement,options,certificate}=await delegationFixture();
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,rootPeerId:replacement.peerId}),/Unexpected root/);
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,scope:"profile-sign"}),/scope/);
+ for(const [change,pattern] of [
+  [e=>{e.rootSpki=replacement.spki},/fingerprint mismatch/],
+  [e=>{e.body.deviceSpki=replacement.spki},/fingerprint mismatch/],
+  [e=>{e.body.seq=2},/signature/],
+  [e=>{e.body.extra=1},/fields/],
+  [e=>{e.extra=1},/certificate/]
+ ]){const e=JSON.parse(certificate);change(e);await assert.rejects(verifyDeviceAuthorization(JSON.stringify(e),options),pattern)}
+ await assert.rejects(issueDeviceAuthorization(root,{deviceSpki:root.spki,scope:delegationScope,allow:()=>true}),/distinct/);
+ await assert.rejects(verifyDeviceAuthorization("x".repeat(DEVICE_LIMITS.certificateWire+1),options),/wire limit/);
+});
+test("proof binds exact device, certificate, scope, verifier and fresh challenge",async()=>{
+ const {device,replacement,options,certificate,issue}=await delegationFixture();
+ const a=await prepareDeviceVerifier(certificate,options),b=await prepareDeviceVerifier(certificate,options);
+ await assert.rejects(proveDeviceAuthorization(replacement,certificate,a.challenge,options),/Wrong device/);
+ await assert.rejects(proveDeviceAuthorization({...device,privateKey:replacement.privateKey},certificate,a.challenge,options),/keypair/);
+ await assert.rejects(proveDeviceAuthorization(device,certificate,a.challenge,{...options,verifierPeerId:replacement.peerId}),/binding/);
+ const renewed=await issue(device,{seq:2});
+ await assert.rejects(proveDeviceAuthorization(device,renewed,a.challenge,options),/binding/);
+ const proof=await proveDeviceAuthorization(device,certificate,a.challenge,options);
+ await assert.rejects(b.verify(proof),/binding/);
+ await assert.rejects(b.verify(proof),/already used/);
+ assert.equal((await a.verify(proof)).device,device.peerId);
+});
+test("one-shot verifier consumes challenge before asynchronous verification, including invalid attempts",async()=>{
+ const {device,options,certificate}=await delegationFixture();
+ const a=await prepareDeviceVerifier(certificate,options),proof=await proveDeviceAuthorization(device,certificate,a.challenge,options);
+ const results=await Promise.allSettled([a.verify(proof),a.verify(proof)]);
+ assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(results.find(x=>x.status==="rejected").reason.message,/already used/);
+ const b=await prepareDeviceVerifier(certificate,options),p=JSON.parse(await proveDeviceAuthorization(device,certificate,b.challenge,options));
+ p.signature=encode64(new Uint8Array(64));
+ await assert.rejects(b.verify(JSON.stringify(p)),/signature/);await assert.rejects(b.verify(JSON.stringify(p)),/already used/);
+});
+test("expired certificates and challenges, future timestamps and clock rollback fail closed",async()=>{
+ const {device,options,certificate,issue,advance}=await delegationFixture();
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,clock:()=>options.clock()-6000}),/lifetime/);
+ const a=await prepareDeviceVerifier(certificate,options),proof=await proveDeviceAuthorization(device,certificate,a.challenge,options);
+ advance(DEVICE_LIMITS.challengeMs);await assert.rejects(a.verify(proof),/lifetime/);
+ await assert.rejects(proveDeviceAuthorization(device,certificate,a.challenge,options),/lifetime/);
+ const short=await issue(device,{ttlMs:1000});
+ const b=await prepareDeviceVerifier(short,options),shortProof=await proveDeviceAuthorization(device,short,b.challenge,options);
+ assert.equal(JSON.parse(b.challenge).expires,JSON.parse(short).body.expires);
+ advance(-1);await assert.rejects(b.verify(shortProof),/regressing/);
+ advance(DEVICE_LIMITS.certificateMs+1000);await assert.rejects(verifyDeviceAuthorization(certificate,options),/lifetime/);
+});
+test("explicit consent is required and rechecked at certificate and proof handoff",async()=>{
+ const {root,device,options,certificate}=await delegationFixture();
+ await assert.rejects(issueDeviceAuthorization(root,{deviceSpki:device.spki,scope:delegationScope}),/consent/);
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,allow:()=>Promise.resolve(true)}),/consent/);
+ let calls=0;
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,allow:()=>++calls<2}),/consent/);
+ const v=await prepareDeviceVerifier(certificate,options);
+ calls=0;await assert.rejects(proveDeviceAuthorization(device,certificate,v.challenge,{...options,allow:()=>++calls<4}),/consent/);
+ let enabled=true;const w=await prepareDeviceVerifier(certificate,{...options,allow:()=>enabled});
+ const proof=await proveDeviceAuthorization(device,certificate,w.challenge,options);enabled=false;
+ await assert.rejects(w.verify(proof),/consent/);enabled=true;await assert.rejects(w.verify(proof),/already used/);
+});
+test("replacement device retains root identity without copying original device private key",async()=>{
+ const {root,device,replacement,options,certificate,issue}=await delegationFixture();
+ const newCert=await issue(replacement,{seq:2}),v=await prepareDeviceVerifier(newCert,options);
+ await assert.rejects(proveDeviceAuthorization(device,newCert,v.challenge,options),/Wrong device/);
+ const accepted=await v.verify(await proveDeviceAuthorization(replacement,newCert,v.challenge,options));
+ assert.equal(accepted.root,root.peerId);assert.equal(accepted.device,replacement.peerId);assert.notEqual(accepted.device,device.peerId);
+ assert.equal(accepted.seq,2);
+ // Issuing a second certificate does not revoke the old one in this increment.
+ assert.equal((await verifyDeviceAuthorization(certificate,options)).body.device,device.peerId);
+});
+test("device authorization validates configuration and bounds all wire envelopes",async()=>{
+ const {device,options,certificate,issue}=await delegationFixture();
+ for(const extra of [{seq:0},{seq:1.5},{ttlMs:0},{ttlMs:DEVICE_LIMITS.certificateMs+1},{scope:"unknown"}])await assert.rejects(issue(device,extra));
+ await assert.rejects(verifyDeviceAuthorization(certificate,{...options,clock:()=>NaN}),/clock/);
+ const v=await prepareDeviceVerifier(certificate,options);
+ await assert.rejects(proveDeviceAuthorization(device,certificate,"x".repeat(DEVICE_LIMITS.challengeWire+1),options),/wire limit/);
+ await assert.rejects(v.verify("x".repeat(DEVICE_LIMITS.proofWire+1)),/wire limit/);
 });
