@@ -1,11 +1,21 @@
 # P1 execution handoff — 2026-11-27
-Source of truth: ROADMAP, P1-WORK-PLAN, issue map and actual PRs/runs. Current transport baseline commit 24a9b29 on draft PR #26, stacked on draft #25. Neither is merged. C1/C8 passed on dd8f347, evidence in docs/evaluation/runs/P1-C1-C8-45923175650.md. New transport unit workflow 45923563609 passed; browser benchmark workflow 45923563596 completed successfully; raw logs reviewed. Evidence: docs/evaluation/runs/P1-C1-BENCHMARK-45923563596.md.
-
-P1-01/02: candidate browser capability/identity design exists; physical heterogeneous browser and independent review outstanding. P1-03/04/05: lab implementation and unit/Chromium smoke evidence exist; parent issues remain open.
-P1-06: physical C2–C7 explicitly blocked/not run due to unavailable consenting physical devices, trusted reachable HTTPS origin, and authorized STUN/TURN infrastructure for assisted tests. Runbook and measurement tooling exist; no deployment performed. Same-host tests are not substitutes.
-P1-07: conditional desk design prepared in ADR-0004 and PEER-DISCOVERY-V0.md while blocker recorded; no implementation or gate pass. Review candidate transport and discovery security before coding.
-P1-08: not started; needs discovery evidence. P1-09: may be designed separately after identity review; no claim of completion. P1-10/11: review work outstanding.
-Next execution: secure physical test setup and run C2–C7; review #25/#26 and discovery design. Keep requirements unverified until acceptance evidence reviewed. No product release or external deployment. Branch policy remains outstanding.
-
-## Reliability follow-up
-The 08d9db0 browser workflow [45923719770](https://github.com/Z23599848/Synapse/actions/runs/45923719770) failed at authenticated-channel readiness timeout; the later workflow [45923749150](https://github.com/Z23599848/Synapse/actions/runs/45923749150) passed on 756e4ce. Logs inspected. Code was unchanged across those two commits; this is an intermittent failure, not a proven root cause. Follow-up hardens HELLO/open event ordering, installs listeners before applying the already verified answer, adds regression fixtures and redacted timeout UI diagnostics. New CI outcome pending; do not declare the intermittent failure resolved from a single successful run. Physical and independent reviews remain outstanding.
+Current: P1-08, R8 laboratory review passed; next R9 authorized capability acquisition design/experiment. Main contains merged #25–#27 (identity, transport, discovery); all subsequent G/R increments are in draft PR #28, not merged. Six workflows passed on tested code commit d47f4dc; documentation-only commits after it require their own CI confirmation. No production deployment or gate acceptance.
+| Work | Observed evidence | Outstanding |
+|---|---|---|
+| P1-01–05 | Local identity/transport; #25/#26 merged; repeated R1 5/5 | Heterogeneous devices, profile signing acceptance, independent review |
+| P1-06 | C2–C7 explicitly deferred by owner | LAN/WAN, NAT, lifecycle, relay; runbook retained |
+| P1-07 | #27 merged; signed neighbor lookup and one-hop introductions, D1/D2 and selected D3/D5/D7 | D4, saved bootstrap, libp2p comparison, signed names, physical tests |
+| G1/G2 | 45925149083; origin-off loaded peers and explicit cold-start failure | Full cold start |
+| G3 | 45928936736 twice and 45931350914; verified DNA after Genesis departure | Independent devices, persistence beyond lab |
+| G4/G4.2 | 45926535227, 47 unit tests; simulated placement and repair | Measured physical placement and churn |
+| G5 | 45926770638, 45926770709; IndexedDB same-origin restore | Origin-independent storage, reboot, eviction |
+| R1 | 45928936751 twice, 10/10; subsequent batches 5/5 | Root cause hypothesis not proven; long-term/WAN reliability |
+| R2/R3 | 45930149983; fresh context, verified release, manual signaling baseline; expired/revoked/tampered inputs rejected | Durable user identity, independently authorized bootstrap |
+| R5 | 45929930840; alternate-origin verified release retrieval | Release-key rotation, durable rollback state, independent hosting |
+| R6 | 45930433168 and 45930433172; automatic SDP, direct link after mailbox shutdown | Preprovisioned mailbox and pins required |
+| R7 | 45930674548; two route selections, 0.70 ms RTT, direct link and DNA | Asymmetric availability, mid-handshake failure |
+| R8 | 45931273471 (four unit cases), 45931350914 (three real Chromium tabs, origin off, two signed hints, withdrawal) | Hints not probed/authorized; remote cached hints expire, no global revocation |
+| R9 | Proposed next, not implemented | Bounded independently authorized acquisition of route capabilities; reject unauthorized/replayed/expired grants; real browser test |
+| P1-09/10/11 | Open | Identity recovery, independent security/benchmark review and preliminary legal review |
+| P2–P5 | Not started | Roadmap gates unchanged |
+All runs above are lab evidence; physical hosts=1 for browser experiments. No issue closure. Preserve earlier failures: 45923719770, 45925804475, 45926535231, 45926772205, 45927712297 (4/5), 45927712195. Later successes do not erase failure evidence. See ../evaluation/runs/ and P1-KANBAN.md. Branch protection outstanding. No automatic trust, public deployment, or claim of zero infrastructure.

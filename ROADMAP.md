@@ -10,3 +10,6 @@
 | P5 Pilot readiness | Distribution, security, privacy, governance, moderation | Owner sign-off, independent review, no unresolved critical risk |
 
 Gates are sequential for release decisions; research can overlap after dependencies are satisfied. No fixed dates or throughput claims. See [backlog](docs/planning/BACKLOG.md).
+
+## Current checkpoint (2026-11-27)
+P0 baseline approved; P1 remains active, specifically P1-08 R8 laboratory review in draft PR #28. R2–R8 bounded evidence exists, including real Chromium R8 on d47f4dc (45931350914). Next: authorized capability acquisition for discovered route hints, asymmetric rendezvous failure handling, then P1-09 design subject to prerequisite review. Physical C2–C7 deferred, not waived; P1 exit and P2–P5 release gates unchanged. See [execution status](docs/planning/P1-EXECUTION-STATUS.md) for current evidence and [Kanban](docs/planning/P1-KANBAN.md) for next work.

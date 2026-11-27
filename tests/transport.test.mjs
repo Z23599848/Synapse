@@ -50,3 +50,46 @@ test("answer acceptance installs protocol before remote description may trigger 
   pc.setRemoteDescription=async d=>{assert.ok(x.verified&&x.protocol);assert.equal(x.state,"connecting");await original(d)};
   await x.accept(answer);assert.equal(pc.remoteCalls,1);
 });
+
+test("temporary disconnected state recovers without closing authenticated transport",async t=>{
+ const a=await createIdentity(),b=await createIdentity(),pc=new PC(),x=new PeerLab(a,b.peerId,{pcFactory:()=>pc,disconnectGraceMs:25});t.after(()=>x.close());
+ pc.connectionState="disconnected";pc.dispatchEvent(new Event("connectionstatechange"));assert.equal(x.closed,false);
+ pc.connectionState="connected";pc.dispatchEvent(new Event("connectionstatechange"));
+ await new Promise(r=>setTimeout(r,45));assert.equal(x.closed,false);assert.equal(x.disconnectTimer,null);
+ assert.equal(x.diagnostics().events.at(-1).connection,"connected");
+});
+test("persistent disconnect closes after bounded grace; failed closes immediately",async t=>{
+ const a=await createIdentity(),b=await createIdentity();
+ const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC(),disconnectGraceMs:10}),y=new PeerLab(a,b.peerId,{pcFactory:()=>new PC(),disconnectGraceMs:1000});t.after(()=>{x.close();y.close()});
+ x.pc.connectionState="disconnected";x.pc.dispatchEvent(new Event("connectionstatechange"));
+ await new Promise(r=>setTimeout(r,40));assert.equal(x.closed,true);assert.match(x.diagnostics().closeReason,/grace expired/);
+ y.pc.connectionState="failed";y.pc.dispatchEvent(new Event("connectionstatechange"));assert.equal(y.closed,true);
+});
+
+test("responder open first does not send HELLO before initiator can receive",async t=>{
+  const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();
+  const x=new LabChannel(a,session,{initiator:true}),y=new LabChannel(b,session,{initiator:false});
+  t.after(()=>{x.close();y.close()});
+  b.open();await tick();assert.equal(b.sent.length,0);assert.equal(y.ready,false);
+  a.open();await tick();assert.ok(x.ready&&y.ready);assert.equal(a.sent.length,1);assert.equal(b.sent.length,1);
+  assert.ok(await x.ping()>=0);
+});
+test("open state without open event is observed within bounded handshake",async t=>{
+  const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();
+  const trace=[];
+  const x=new LabChannel(a,session,{initiator:true,onHandshake:e=>trace.push(e)}),y=new LabChannel(b,session,{initiator:false});
+  t.after(()=>{x.close();y.close()});
+  b.open();a.readyState="open";
+  const deadline=performance.now()+1000;
+  while(!x.ready&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(x.ready&&y.ready);assert.deepEqual(trace,["hello-sent","hello-received"]);
+  assert.equal(a.sent.length,1);assert.equal(b.sent.length,1);
+  a.dispatchEvent(new Event("open"));assert.equal(a.sent.length,1);
+});
+test("responder receiving HELLO before open waits for usable channel",async t=>{
+  const a=new Channel(),session=randomNonce(),x=new LabChannel(a,session,{initiator:false});
+  t.after(()=>x.close());
+  a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"HELLO",session,seq:1,nonce:randomNonce()})}));
+  assert.equal(a.sent.length,0);assert.equal(x.ready,false);assert.throws(()=>x.ping());
+  a.open();assert.ok(x.ready);assert.equal(a.sent.length,1);
+});

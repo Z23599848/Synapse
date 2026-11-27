@@ -3,7 +3,7 @@ import {randomNonce,decode64} from "../identity/identity.mjs";
 import {ContactCache,CONTACT_LIMITS,signContact,verifyContact,exact,check,validId} from "./contacts.mjs";
 const enc=new TextEncoder();
 const MAX_PENDING=4,MAX_REQUESTS=32,QUERY_MS=5000;
-const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL"];
+const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL","DNA_GET","DNA_RESULT","ROUTE_ADVERTISE","ROUTE_QUERY","ROUTE_RESPONSE"];
 function parse(wire){
   check(typeof wire==="string"&&enc.encode(wire).length<=3000,"Discovery frame cap");
   const x=JSON.parse(wire);
@@ -28,7 +28,9 @@ export class DiscoveryNode{
   }
   async receive(peerId,wire){
     const s=this.live(peerId),x=parse(wire);
+    if(x.type==="DNA_GET"||x.type==="DNA_RESULT"){check(this.dna,"DNA disabled");await this.dna.receive(peerId,x);return}
     if(x.type==="INTRO_SIGNAL"){check(this.introductions,"Introductions disabled");await this.introductions.receive(peerId,x.id,x.body);return}
+    if(x.type==="ROUTE_RESPONSE"){check(this.routeDiscovery,"Route discovery disabled");await this.routeDiscovery.receive(peerId,x);return}
     if(x.type==="NEIGHBOR_RESPONSE"){
       check(exact(x.body,["records"])&&Array.isArray(x.body.records)&&x.body.records.length<=CONTACT_LIMITS.response,"Invalid response");
       const p=s.pending.get(x.id);check(p,"Unexpected response");s.pending.delete(x.id);clearTimeout(p.timer);
@@ -45,6 +47,7 @@ export class DiscoveryNode{
       return;
     }
     check(!s.seen.has(x.id)&&s.seen.size<MAX_REQUESTS,"Duplicate or over-limit request");s.seen.add(x.id);
+    if(x.type==="ROUTE_ADVERTISE"||x.type==="ROUTE_QUERY"){check(this.routeDiscovery,"Route discovery disabled");await this.routeDiscovery.receive(peerId,x);return}
     if(x.type==="ADVERTISE"){
       check(exact(x.body,["record"]),"Invalid advertisement");
       // Validate ownership before caching a direct peer's record.
@@ -71,6 +74,6 @@ export class DiscoveryNode{
       try{this.send(s,"NEIGHBOR_QUERY",id,{limit})}catch(e){clearTimeout(timer);s.pending.delete(id);reject(e)}
     });
   }
-  detach(id){const s=this.links.get(id);if(!s)return;this.links.delete(id);for(const p of s.pending.values()){clearTimeout(p.timer);p.reject(Error("Bootstrap disconnected"))}s.pending.clear()}
-  close(){this.introductions?.close();this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
+  detach(id){this.routeDiscovery?.detach(id);const s=this.links.get(id);if(!s)return;this.links.delete(id);for(const p of s.pending.values()){clearTimeout(p.timer);p.reject(Error("Bootstrap disconnected"))}s.pending.clear()}
+  close(){this.routeDiscovery?.close();this.dna?.close();this.introductions?.close();this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
 }

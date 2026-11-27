@@ -1,7 +1,7 @@
 // P1 lab transport; synthetic messages only. No automatic discovery or relay.
 import {randomNonce, signSignal, verifySignal, ReplayGuard, signedBytes, digest} from "../identity/identity.mjs";
 const enc = new TextEncoder();
-export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000});
+export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000,disconnectGraceMs:5000});
 const PEER = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 function requireThat(ok, message) { if (!ok) throw Error(message); }
@@ -19,9 +19,9 @@ export function parseFrame(wire, session, nextSeq) {
 
 // Reliable ordered channel protocol. Start only after verified signaling.
 export class LabChannel {
-  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame}={}) {
+  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}}={}) {
     requireThat(TOKEN.test(session),"Invalid session");
-    this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;
+    this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;this.initiator=initiator;this.onHandshake=onHandshake;
     this.discoveryHandler=null;this.discoveryQueue=Promise.resolve();this.discoveryPending=0;this.discoveryReceived=0;this.discoverySent=0;
     this.tx=0; this.rx=0; this.helloSent=false; this.helloReceived=false; this.ready=false; this.closed=false; this.samples=[]; this.pending=null; this.receivedPings=0;
     this.onOpen=()=>this.safe(()=>this.start());
@@ -33,12 +33,14 @@ export class LabChannel {
     channel.addEventListener("close",this.onClose);
     channel.addEventListener("error",this.onError);
     this.helloTimer=setTimeout(()=>this.close("HELLO timeout"),LIMITS.setupMs);
+    // An open state may precede or outlive the open event. Recheck only until HELLO is sent.
+    this.openPoll=setInterval(()=>this.onOpen(),50);
     if(channel.readyState==="open") this.onOpen();
   }
   safe(fn) { if(this.closed)return; try{fn()}catch(e){this.close(e.message)} }
   start() {
-    if(this.helloSent)return;
-    this.helloSent=true; this.send("HELLO",randomNonce()); this.maybeReady();
+    if(this.helloSent||this.channel.readyState!=="open"||(!this.initiator&&!this.helloReceived))return;
+    this.helloSent=true;clearInterval(this.openPoll);this.send("HELLO",randomNonce());this.onHandshake("hello-sent");this.maybeReady();
   }
   maybeReady() {
     if(this.closed||this.ready||!this.helloSent||!this.helloReceived)return;
@@ -67,8 +69,8 @@ export class LabChannel {
     this.rx++;
     if(!this.helloReceived){
       requireThat(f.type==="HELLO","Expected HELLO");
-      this.helloReceived=true;
-      this.maybeReady();return;
+      this.helloReceived=true;this.onHandshake("hello-received");
+      this.start();this.maybeReady();return;
     }
     requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
     if(f.type==="DISCOVERY"){
@@ -97,7 +99,7 @@ export class LabChannel {
   }
   close(reason="Closed") {
     if(this.closed)return;
-    this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);
+    this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);clearInterval(this.openPoll);
     if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
     for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
     try{this.channel.close()}catch{}
@@ -115,23 +117,51 @@ function waitForIce(pc) {
   });
 }
 export class PeerLab {
-  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, pcFactory=config=>new RTCPeerConnection(config)}={}) {
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config)}={}) {
     requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
     this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
     this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
-    this.pc.addEventListener("connectionstatechange",()=>{
-      if(["failed","closed","disconnected"].includes(this.pc.connectionState))this.close("Peer "+this.pc.connectionState);
-    });
+    requireThat(Number.isInteger(disconnectGraceMs)&&disconnectGraceMs>=1&&disconnectGraceMs<=10000,"Invalid disconnect grace");
+    this.disconnectGraceMs=disconnectGraceMs;this.disconnectTimer=null;this.events=[];this.closeReason=null;
+    this.onConnection=()=>this.connectionChanged();
+    this.onIce=()=>this.record("ice");
+    this.pc.addEventListener("connectionstatechange",this.onConnection);
+    this.pc.addEventListener("iceconnectionstatechange",this.onIce);
+    this.pc.addEventListener("icegatheringstatechange",this.onIce);
+    this.record("created");
     this.pc.addEventListener("datachannel",e=>{
       if(this.channel||this.role!=="answer"||e.channel.label!=="synapse-p1"||!e.channel.ordered||e.channel.maxRetransmits!==null||e.channel.maxPacketLifeTime!==null){e.channel.close();this.close("Unexpected channel");return}
       this.attach(e.channel);
     });
   }
-  attach(c){this.channel=c;this.activate()}
+  record(event){
+    // Fixed state names only, never SDP, candidate addresses or peer IDs.
+    const allowed=(v,values)=>values.includes(v)?v:null;
+    this.events.push({event,ms:Math.round(performance.now()-this.startedAt),
+      connection:allowed(this.pc.connectionState,["new","connecting","connected","disconnected","failed","closed"]),
+      ice:allowed(this.pc.iceConnectionState,["new","checking","connected","completed","disconnected","failed","closed"]),
+      gathering:allowed(this.pc.iceGatheringState,["new","gathering","complete"]),
+      channel:allowed(this.channel?.readyState,["connecting","open","closing","closed"])});
+    if(this.events.length>32)this.events.shift();
+  }
+  diagnostics(){return {state:this.state,closeReason:this.closeReason,events:this.events.map(e=>({...e}))}}
+  connectionChanged(){
+    if(this.closed)return;
+    this.record("connection");
+    const state=this.pc.connectionState;
+    if(state==="failed"||state==="closed"){this.close("Peer "+state);return}
+    if(state==="disconnected"){
+      if(this.disconnectTimer===null)this.disconnectTimer=setTimeout(()=>{
+        this.disconnectTimer=null;
+        if(!this.closed&&this.pc.connectionState==="disconnected")this.close("Peer disconnect grace expired");
+      },this.disconnectGraceMs);
+    }else{clearTimeout(this.disconnectTimer);this.disconnectTimer=null}
+  }
+  attach(c){this.channel=c;this.record("channel-attached");this.activate()}
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
-    this.protocol=new LabChannel(this.channel,this.session,{maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
-      if(s==="ready"){this.state="ready";this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
+    this.protocol=new LabChannel(this.channel,this.session,{initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
+      if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
   }
   ensureLive(){requireThat(!this.closed,"Session closed")}
@@ -183,7 +213,8 @@ export class PeerLab {
   }
   close(reason="Closed"){
     if(this.closed)return;
-    this.closed=true;this.state="closed";clearTimeout(this.setupTimer);
+    this.closed=true;this.state="closed";this.closeReason=reason;this.record("closing");clearTimeout(this.setupTimer);clearTimeout(this.disconnectTimer);this.disconnectTimer=null;
+    this.pc.removeEventListener("connectionstatechange",this.onConnection);this.pc.removeEventListener("iceconnectionstatechange",this.onIce);this.pc.removeEventListener("icegatheringstatechange",this.onIce);
     if(this.protocol)this.protocol.close(reason);else try{this.channel?.close()}catch{}
     try{this.pc.close()}catch{}this.onStatus(reason);
   }

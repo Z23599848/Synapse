@@ -1,0 +1,19 @@
+# P1 Kanban / To-Do snapshot — 2026-11-27
+Versioned board, not native GitHub Projects. Parent issues remain canonical and open; Review means bounded lab evidence exists, not requirement acceptance.
+| State | Work | Parent | Evidence / remaining |
+|---|---|---|---|
+| Review | P1-03–05 identity/transport | #4 #6 | merged #25/#26; independent review |
+| Deferred | P1-06 physical C2–C7 | #6 | owner deferred, runbook retained |
+| Review | P1-07 discovery | #8 | merged #27, D1/D2; D4, WAN, names and bootstrap remaining |
+| Review | G1–G5 operator independence, DNA, placement, storage | #3 #6 | bounded lab evidence; physical and durable recovery limitations |
+| Review | R1 repeated WebRTC | #6 | 10/10 two batches; later 5/5; physical review |
+| Review | R2/R3/R5 return and signed delivery | #3 #8 #22 | 45930149983, 45929930840; independent hosting outstanding |
+| Review | R6 automatic signaling | #3 #8 | 45930433172; preprovisioned mailbox/pins |
+| Review | R7 route fallback | #3 #8 | 45930674548; preflight only |
+| Review | R8 signed route discovery | #3 #8 | 45931273471 unit, 45931350914 real Chromium; no capability acquisition |
+| Ready for design | R9 authorized capability acquisition | #3 #8 | proposed next; consent, independent trust, expiry, replay and real-browser test |
+| Backlog | Asymmetric/mid-handshake failover and full cold start | #3 #8 | no claim of completed discovery |
+| Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design and review outstanding |
+| Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
+| Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
+Current tested code d47f4dc: six workflows passed. PR #28 draft, unmerged. Historical outcomes in Git history and evaluation runs. See P1-EXECUTION-STATUS.md; do not close parent issues from partial evidence.

@@ -23,7 +23,18 @@
       "issue_number": 3,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/3",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45925149083",
+        "https://github.com/Z23599848/Synapse/actions/runs/45925804475",
+        "https://github.com/Z23599848/Synapse/actions/runs/45926535227",
+        "https://github.com/Z23599848/Synapse/actions/runs/45926535231",
+        "https://github.com/Z23599848/Synapse/actions/runs/45928936736",
+        "https://github.com/Z23599848/Synapse/actions/runs/45929930840",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930149983",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930433172",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930674548",
+        "https://github.com/Z23599848/Synapse/actions/runs/45931350914"
+      ]
     },
     {
       "work_id": "ID-001",
@@ -47,7 +58,11 @@
       "issue_number": 6,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/6",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45928936751",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930674548",
+        "https://github.com/Z23599848/Synapse/actions/runs/45931350914"
+      ]
     },
     {
       "work_id": "NET-002",
@@ -55,7 +70,13 @@
       "issue_number": 8,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/8",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45930149983",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930433172",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930674548",
+        "https://github.com/Z23599848/Synapse/actions/runs/45931273471",
+        "https://github.com/Z23599848/Synapse/actions/runs/45931350914"
+      ]
     },
     {
       "work_id": "STO-001",
@@ -167,7 +188,10 @@
       "issue_number": 22,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/22",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45929930840",
+        "https://github.com/Z23599848/Synapse/actions/runs/45930149983"
+      ]
     },
     {
       "work_id": "LEGAL-001",

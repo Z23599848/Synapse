@@ -1,0 +1,38 @@
+// Test-only loopback mailbox. No production or public service.
+import {createServer} from "node:http";
+import {randomBytes,timingSafeEqual} from "node:crypto";
+import {once} from "node:events";
+const MAX=65536,MAX_BODY=MAX*6+256;
+const token=()=>randomBytes(32).toString("base64url");
+function eq(a,b){const x=Buffer.from(a??""),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
+export async function createMailbox({origins,ttlMs=60000}){
+ const offerToken=token(),answerToken=token(),expires=Date.now()+ttlMs;
+ let offer=null,answer=null,offerSent=false,offerTaken=false,answerSent=false,answerTaken=false,requests=0;
+ const server=createServer(async(req,res)=>{
+  const origin=req.headers.origin;if(origin&&origins.includes(origin)){res.setHeader("Access-Control-Allow-Origin",origin);res.setHeader("Vary","Origin")}
+  res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
+  const end=(status,body="")=>{res.writeHead(status,{"Content-Type":"text/plain; charset=utf-8"});res.end(body)};
+  if(req.url!=="/mailbox"||origin&&!origins.includes(origin)){end(403);return}
+  if(req.method==="OPTIONS"){res.setHeader("Access-Control-Allow-Methods","POST");res.setHeader("Access-Control-Allow-Headers","Authorization, Content-Type");end(204);return}
+  if(req.method!=="POST"){end(405);return}
+  const auth=req.headers.authorization;const isOffer=eq(auth,"Bearer "+offerToken),isAnswer=eq(auth,"Bearer "+answerToken);
+  if(!isOffer&&!isAnswer){end(403);return}
+  if(Date.now()>=expires){offer=answer=null;end(410);return}
+  if(++requests>1000){end(429);return}
+  try{
+   const chunks=[];let n=0;for await(const chunk of req){n+=chunk.length;if(n>MAX_BODY){end(413);return}chunks.push(chunk)}
+   const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+   if(!x||Object.keys(x).length!==2||typeof x.action!=="string"||typeof x.wire!=="string"||Buffer.byteLength(x.wire)>MAX){end(400);return}
+   if(Date.now()>=expires){offer=answer=null;end(410);return}
+   if(x.action==="probe"&&!x.wire){end(204);return}
+   if(isOffer&&x.action==="offer"&&x.wire){if(offerSent){end(409);return}offerSent=true;offer=x.wire;end(204);return}
+   if(isAnswer&&x.action==="take-offer"&&!x.wire){if(offerTaken){end(409);return}if(!offerSent){end(204);return}offerTaken=true;const value=offer;offer=null;end(200,value);return}
+   if(isAnswer&&x.action==="answer"&&x.wire){if(!offerTaken||answerSent){end(409);return}answerSent=true;answer=x.wire;end(204);return}
+   if(isOffer&&x.action==="take-answer"&&!x.wire){if(answerTaken){end(409);return}if(!answerSent){end(204);return}answerTaken=true;const value=answer;answer=null;end(200,value);return}
+   end(403);
+  }catch{if(!res.headersSent)end(400)}
+ });
+ const timer=setTimeout(()=>{offer=answer=null},ttlMs);timer.unref();
+ server.listen(0,"127.0.0.1");await once(server,"listening");const url="http://127.0.0.1:"+server.address().port+"/mailbox";
+ return {offer:{url,token:offerToken},answer:{url,token:answerToken},stats:()=>({offerSent,offerTaken,answerSent,answerTaken,requests}),close:async()=>{clearTimeout(timer);offer=answer=null;if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r))}}};
+}
