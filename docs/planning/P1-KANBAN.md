@@ -18,4 +18,4 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 head 1cf88c7: six workflows passed; merged dfdbdb9. R9 unit evidence verified; full latest-head CI and integration remain open. Historical outcomes in Git history and evaluation runs. See P1-EXECUTION-STATUS.md; do not close parent issues from partial evidence.
 
-Security checkpoint: author self-review P1-SR-01–07 recorded in ../security/P1-PRELIMINARY-REVIEW.md; SR-01 fix 716a1be and regression b77b8b2 pending CI. PR #29 remains unmerged until latest validation. Independent review not completed; physical C2–C7 remain deferred.
+Security checkpoint: author self-review P1-SR-01–07 recorded in ../security/P1-PRELIMINARY-REVIEW.md; SR-01 fix 716a1be and regression b77b8b2 passed unit CI 45932929942 (83/83); browser CI pending. PR #29 remains unmerged until latest validation. Independent review not completed; physical C2–C7 remain deferred.
