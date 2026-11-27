@@ -33,7 +33,14 @@ export class LabChannel {
     if(channel.readyState==="open") this.onOpen();
   }
   safe(fn) { if(this.closed)return; try{fn()}catch(e){this.close(e.message)} }
-  start() { if(this.helloSent)return; this.helloSent=true; this.send("HELLO",randomNonce()); }
+  start() {
+    if(this.helloSent)return;
+    this.helloSent=true; this.send("HELLO",randomNonce()); this.maybeReady();
+  }
+  maybeReady() {
+    if(this.closed||this.ready||!this.helloSent||!this.helloReceived)return;
+    this.ready=true;clearTimeout(this.helloTimer);this.onStatus("ready");
+  }
   send(type,nonce) {
     requireThat(!this.closed && this.channel.readyState==="open","Channel not open");
     const wire=JSON.stringify({v:1,type,session:this.session,seq:++this.tx,nonce});
@@ -47,8 +54,7 @@ export class LabChannel {
     if(!this.helloReceived){
       requireThat(f.type==="HELLO","Expected HELLO");
       this.helloReceived=true;
-      requireThat(this.helloSent,"Unexpected HELLO state");
-      this.ready=true;clearTimeout(this.helloTimer);this.onStatus("ready");return;
+      this.maybeReady();return;
     }
     requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
     if(f.type==="PING"){
@@ -132,7 +138,7 @@ export class PeerLab {
       await this.pc.setRemoteDescription({type:"offer",sdp:v.body.sdp});
       await this.pc.setLocalDescription(await this.pc.createAnswer());await waitForIce(this.pc);this.ensureLive();
       const response=await this.makeWire("answer",this.pc.localDescription.sdp,this.offerDigest);this.ensureLive();this.verified=true;this.state="answer-created";
-      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),300000);this.activate();return response;
+      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),300000);this.onStatus(this.state);this.activate();return response;
     }catch(e){this.close(e.message);throw e}
   }
   async accept(wire){
@@ -140,8 +146,12 @@ export class PeerLab {
       requireThat(this.state==="waiting-answer"&&!this.closed,"Invalid accept state");this.state="verifying-answer";
       const v=await verifySignal(wire,{peerId:this.peerId,localPeerId:this.identity.peerId,role:"answer",sessionId:this.session,offerDigest:this.offerDigest},this.guard);this.ensureLive();
       clearTimeout(this.setupTimer);
-      await this.pc.setRemoteDescription({type:"answer",sdp:v.body.sdp});this.ensureLive();this.verified=true;this.state="connecting";
-      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),LIMITS.setupMs);this.activate();
+      // Signature and pinned peer are verified before installing channel listeners.
+      // Install before setRemoteDescription can trigger early open/message events.
+      this.verified=true;this.state="connecting";
+      this.setupTimer=setTimeout(()=>this.close("Connection setup timeout"),LIMITS.setupMs);
+      this.onStatus(this.state);this.activate();
+      await this.pc.setRemoteDescription({type:"answer",sdp:v.body.sdp});this.ensureLive();
     }catch(e){this.close(e.message);throw e}
   }
   ping(){requireThat(this.protocol&&this.state==="ready","Not authenticated and ready");return this.protocol.ping()}

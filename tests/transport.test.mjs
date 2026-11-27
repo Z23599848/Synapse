@@ -34,3 +34,19 @@ test("tampered signal never reaches remote SDP",async t=>{
   const a=await createIdentity(),b=await createIdentity();const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC()}),y=new PeerLab(b,a.peerId,{pcFactory:()=>new PC()});t.after(()=>{x.close();y.close()});const offer=JSON.parse(await x.offer());offer.body.sdp+="!";
   await assert.rejects(y.answer(JSON.stringify(offer)),/signature/);assert.equal(y.pc.remoteCalls,0);assert.ok(y.closed)
 });
+
+test("verified early HELLO waits for local open and never grants early readiness",t=>{
+  const a=new Channel(),session=randomNonce(),x=new LabChannel(a,session);
+  t.after(()=>x.close());
+  a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"HELLO",session,seq:1,nonce:randomNonce()})}));
+  assert.equal(x.closed,false);assert.equal(x.ready,false);assert.throws(()=>x.ping());
+  a.open();assert.equal(x.ready,true);assert.equal(a.sent.length,1);
+});
+test("answer acceptance installs protocol before remote description may trigger channel events",async t=>{
+  const a=await createIdentity(),b=await createIdentity(),pc=new PC();
+  const x=new PeerLab(a,b.peerId,{pcFactory:()=>pc}),y=new PeerLab(b,a.peerId,{pcFactory:()=>new PC()});
+  t.after(()=>{x.close();y.close()});const offer=await x.offer(),answer=await y.answer(offer);
+  const original=pc.setRemoteDescription.bind(pc);
+  pc.setRemoteDescription=async d=>{assert.ok(x.verified&&x.protocol);assert.equal(x.state,"connecting");await original(d)};
+  await x.accept(answer);assert.equal(pc.remoteCalls,1);
+});

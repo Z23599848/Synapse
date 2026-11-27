@@ -76,7 +76,14 @@ try{
   await set(b,"incoming",offer);await click(b,"answer");
   const answer=await until(()=>read(b,"outgoing","value"),"signed answer",40000);
   await set(a,"incoming",answer);await click(a,"accept");
-  await until(async()=>await read(a,"status")==="ready"&&await read(b,"status")==="ready","both authenticated channels ready",40000);
+  try {
+    await until(async()=>await read(a,"status")==="ready"&&await read(b,"status")==="ready","both authenticated channels ready",40000);
+  } catch(e) {
+    // Only UI state, never SDP, fingerprints or credentials.
+    const states=await Promise.allSettled([read(a,"status"),read(b,"status")]);
+    console.error(JSON.stringify({case:"C1",phase:"handshake",peerStates:states.map(s=>s.status==="fulfilled"?String(s.value).slice(0,160):"unavailable")}));
+    throw e;
+  }
   await cmd("Target.activateTarget",{targetId:A.targetId});
   await until(()=>evaluate(a,"!document.hidden && !document.getElementById('ping').disabled"),"A visible ping");
   await click(a,"ping");
