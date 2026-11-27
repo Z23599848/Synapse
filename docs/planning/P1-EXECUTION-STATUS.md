@@ -15,7 +15,7 @@ Current: P1-08, R8 laboratory review passed; R9 authorization primitive unit-ver
 | R6 | 45930433168 and 45930433172; automatic SDP, direct link after mailbox shutdown | Preprovisioned mailbox and pins required |
 | R7 | 45930674548; two route selections, 0.70 ms RTT, direct link and DNA | Asymmetric availability, mid-handshake failure |
 | R8 | 45931273471 (four unit cases), 45931350914 (three real Chromium tabs, origin off, two signed hints, withdrawal) | Hints not probed/authorized; remote cached hints expire, no global revocation |
-| R9 | Signed request/grant primitive; five new tests and all 80 unit tests passed (45931998829) | Confidential acquisition transport, provider-side mailbox provisioning, answer role and real browser integration remain open |
+| R9 | Signed request/grant primitive; five new tests and all 80 unit tests passed (45931998829) | HTTPS offer acquisition and Chromium experiment implemented (b5d9b6f); CI pending; answer role, provider discovery and independent hosting remain open |
 | P1-09/10/11 | Open | Identity recovery, independent security/benchmark review and preliminary legal review |
 | P2–P5 | Not started | Roadmap gates unchanged |
 All runs above are lab evidence; physical hosts=1 for browser experiments. No issue closure. Preserve earlier failures: 45923719770, 45925804475, 45926535231, 45926772205, 45927712297 (4/5), 45927712195. Later successes do not erase failure evidence. See ../evaluation/runs/ and P1-KANBAN.md. Branch protection outstanding. No automatic trust, public deployment, or claim of zero infrastructure.
