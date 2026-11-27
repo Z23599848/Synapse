@@ -71,7 +71,7 @@ try{
   assert.ok([root,device,verifier,replacement].every(x=>x.nonextractable));
   const now=Date.now(),cfg={rootPeerId:root.peerId,scope:"device-auth",verifierPeerId:verifier.peerId};
   for(const t of [R,D,V,N])await evaluate(t.sessionId,`(()=>{lab.time=${now};lab.options={...${JSON.stringify(cfg)},clock:()=>lab.time,allow:lab.allow};return true})()`);
-  const issue=(publicDevice,seq)=>evaluate(R.sessionId,`lab.issueDeviceAuthorization(lab.identity,{deviceSpki:${JSON.stringify(publicDevice.spki)},scope:"device-auth",seq,allow:lab.allow,clock:()=>lab.time})`);
+  const issue=(publicDevice,seq)=>evaluate(R.sessionId,`lab.issueDeviceAuthorization(lab.identity,{deviceSpki:${JSON.stringify(publicDevice.spki)},scope:"device-auth",seq:${JSON.stringify(seq)},allow:lab.allow,clock:()=>lab.time})`);
   const prepare=cert=>evaluate(V.sessionId,`(async()=>{lab.pending=await lab.prepareDeviceVerifier(${JSON.stringify(cert)},lab.options);return lab.pending.challenge})()`);
   const prove=(t,cert,challenge)=>evaluate(t.sessionId,`lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(cert)},${JSON.stringify(challenge)},lab.options)`);
   const accept=proof=>evaluate(V.sessionId,`lab.pending.verify(${JSON.stringify(proof)})`);
