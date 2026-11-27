@@ -24,6 +24,7 @@ export async function createMailbox({origins,ttlMs=60000}){
    const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));
    if(!x||Object.keys(x).length!==2||typeof x.action!=="string"||typeof x.wire!=="string"||Buffer.byteLength(x.wire)>MAX){end(400);return}
    if(Date.now()>=expires){offer=answer=null;end(410);return}
+   if(x.action==="probe"&&!x.wire){end(204);return}
    if(isOffer&&x.action==="offer"&&x.wire){if(offerSent){end(409);return}offerSent=true;offer=x.wire;end(204);return}
    if(isAnswer&&x.action==="take-offer"&&!x.wire){if(offerTaken){end(409);return}if(!offerSent){end(204);return}offerTaken=true;const value=offer;offer=null;end(200,value);return}
    if(isAnswer&&x.action==="answer"&&x.wire){if(!offerTaken||answerSent){end(409);return}answerSent=true;answer=x.wire;end(204);return}
