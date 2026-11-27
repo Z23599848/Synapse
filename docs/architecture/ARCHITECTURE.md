@@ -39,3 +39,5 @@ SR-04b verified and merged #33. SR-05a proposes bilateral signed availability re
 SR-05a verified and merged #34. SR-05b candidate coordinates fresh attempts via signed outcomes exchanged through an independently authorized control path. Separate candidate PeerLab per attempt; only both matching ready reports allow local return. Does not guarantee atomic agreement or recover loss of the control path; no mandatory new central service. See ../experiments/P1-FRESH-ATTEMPT-RETRY.md.
 
 SR-05b merged #35. SR-06a candidate hardens local recovery boundaries with live-time checks and current independently supplied revocation/consent, without changing portable public recovery format. Fresh identity is not durable identity recovery. See ../experiments/P1-RECOVERY-FRESHNESS.md.
+
+SR-06a merged #36. SR-07a introduces optional restricted contact/route disclosure by independently configured local recipient policy; separate authentication from authorization to learn metadata. Explicit withdrawal is local and per-link, not remote erasure. Existing lab default remains unrestricted under earlier consent rules. See ../experiments/P1-METADATA-DISCLOSURE.md.
