@@ -14,7 +14,9 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | R9 authorized capability acquisition | #3 #8 | signed request/grant primitive; 80/80 unit tests 45931998829; HTTPS offer acquisition passed 45932344875; both-role HTTPS acquisition passed 45932732174; 82/82 unit tests 45932732183; independent provider and cold-start remain open |
 | Review | SR-05a asymmetric preflight | #3 #6 #8 | merged #34, 99/99 and Chromium 45966686505 |
 | Review | SR-05b mid-handshake retry | #3 #6 #8 | 107/107 and Chromium 45967572862; merged #35 |
-| In progress | SR-06a recovery freshness | #5 #8 #19 | candidate and seven tests; CI pending |
+| Review | SR-06a recovery freshness | #5 #8 #19 | 114/114, six workflows; merged #36 |
+| In progress | SR-07a restricted metadata disclosure | #8 #12 #19 | six new unit cases; CI pending |
+| Backlog | SR-07b resource and abuse controls | #8 #12 #19 | privacy review and browser integration pending |
 | Backlog | Full cold start | #3 #8 | external bootstrap still required |
 | Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design and review outstanding |
 | Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
@@ -26,3 +28,5 @@ Security checkpoint: SR-01 fixed and lab-verified, 84/84 unit tests and real Chr
 SR-05a merged #34 (07e5fad), all six workflows passed on 55c5e8d. SR-05b candidate is limited to explicit 410/503 signaling failure; no actual WAN outage recovery yet.
 
 SR-05b merged #35 (74914c5), all six workflows passed on 46c193d; Chromium 45967572862 confirmed two fresh attempts and direct DNA. SR-06a recovery freshness candidate 34ad22b / a5c3849 pending CI.
+
+SR-06a merged #36 (03a5f22), all six workflows passed on 87ed7c3. SR-07a candidate is opt-in restricted disclosure only; legacy lab mode remains default, no global privacy/anonymous networking claim.
