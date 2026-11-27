@@ -33,3 +33,5 @@ R9 and SR-01/02 are merged laboratory increments (#29/#30). SR-03 adds a candida
 SR-03 merged #31. SR-04a proposed origin-local capability replay storage uses atomic IndexedDB reservations with independent scope and explicit provisioning. It is not durable identity, distributed consensus, cross-origin storage or rollback-proof revocation. See ../experiments/P1-PERSISTENT-REPLAY.md.
 
 SR-04a merged #32; SR-04b candidate adds origin-local route sequence/withdrawal high-water marks with optional discovery and acquisition integration. No global revocation, cross-origin state or durable publisher identity. See ../experiments/P1-PERSISTENT-ROUTES.md.
+
+SR-04b verified and merged #33. SR-05a proposes bilateral signed availability reports and deterministic route intersection over an independently authorized control path. No new mandatory operator service, but report delivery is an explicit dependency; no automatic retry or cold-start guarantee. See ../experiments/P1-COORDINATED-FAILOVER.md.
