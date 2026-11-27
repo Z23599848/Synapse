@@ -130,7 +130,7 @@ try{
   releaseWire=pack.wire;
   alternate.listen(0,"127.0.0.1");await once(alternate,"listening");
   const alt="http://127.0.0.1:"+alternate.address().port;
-  await evaluate(b,"import('/src/discovery/routes.mjs').then(()=>true)");
+  await evaluate(b,"Promise.all([import('/src/discovery/routes.mjs'),import('/src/discovery/capability-client.mjs'),import('/src/discovery/capabilities.mjs')]).then(()=>true)");
   await cmd("Target.closeTarget",{targetId:A.targetId});
   await evaluate(b,"(()=>{r2.node.close();r2.peer.close();return true})()");
   await stop(server);await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
@@ -151,7 +151,7 @@ try{
   const m=await createMailbox({origins:[new URL(url).origin,alt],tls,acquire:async(x,token)=>{
    try{
     assert.equal(x.route,routeWire);
-    const grant=await issueCapability(provider,x.request,x.route,{replay:issuerReplay,mint:()=>token,allow:p=>p.networkId===pin.networkId&&p.requester===newId&&p.target===bootstrapId&&p.endpoint===mailboxURL});
+    const grant=await issueCapability(provider,x.request,x.route,{replay:issuerReplay,mint:()=>token,allow:p=>p.networkId===pin.networkId&&p.endpoint===mailboxURL&&((p.role==='offer'&&p.requester===newId&&p.target===bootstrapId)||(p.role==='answer'&&p.requester===bootstrapId&&p.target===newId))});
     issued++;return grant;
    }catch(e){denied++;throw e}
   }});
@@ -159,18 +159,20 @@ try{
   try{
    mailboxURL=m.offer.url;
    // Only public signed route and independent approval reach the returning browser via the harness.
-   // Offer-role bearer token never crosses CDP; responder still receives preprovisioned answer role.
+   // Neither role bearer token crosses CDP; both are acquired over TLS.
    routeWire=await evaluate(b,`(async()=>{const {signRoute}=await import('/src/discovery/routes.mjs');return signRoute(r2.identity,{networkId:${JSON.stringify(pin.networkId)},seq:1,endpoints:[${JSON.stringify(mailboxURL)}]})})()`);
-   const opts={networkId:pin.networkId,target:bootstrapId,endpoint:mailboxURL,issuer:provider.peerId,providerURL:new URL('/capability',mailboxURL).href};
+   const opts={networkId:pin.networkId,target:bootstrapId,role:"offer",endpoint:mailboxURL,issuer:provider.peerId,providerURL:new URL('/capability',mailboxURL).href};
+   const answerOpts={...opts,target:newId,role:"answer"};
    const negative=await evaluate(c,`(async()=>{const {acquireCapability}=await import('/src/discovery/capability-client.mjs');const {capabilityReplay}=await import('/src/discovery/capabilities.mjs');const {createIdentity}=await import('/src/identity/identity.mjs');const opts=${JSON.stringify(opts)},route=${JSON.stringify(routeWire)};let local=false,remote=false;try{await acquireCapability(r2.identity,route,{...opts,replay:capabilityReplay(),allow:()=>false})}catch(e){local=/denied/.test(e.message)}try{await acquireCapability(await createIdentity(),route,{...opts,replay:capabilityReplay(),allow:()=>true})}catch(e){remote=/403/.test(e.message)}return {local,remote}})()`);
    assert.deepEqual(negative,{local:true,remote:true});
    assert.equal(issued,0);assert.equal(denied,1);
-   await evaluate(c,`(async()=>{const {acquireCapability}=await import('/src/discovery/capability-client.mjs');const {capabilityReplay}=await import('/src/discovery/capabilities.mjs');const opts=${JSON.stringify(opts)};r2.acquired=await acquireCapability(r2.identity,${JSON.stringify(routeWire)},{...opts,replay:capabilityReplay(),allow:p=>p.requester===r2.identity.peerId&&p.target===opts.target&&p.issuer===opts.issuer&&p.endpoint===opts.endpoint&&p.networkId===opts.networkId&&p.providerURL===opts.providerURL});return true})()`);
+   await evaluate(c,`(async()=>{const {acquireCapability}=await import('/src/discovery/capability-client.mjs');const {capabilityReplay}=await import('/src/discovery/capabilities.mjs');const opts=${JSON.stringify(opts)};r2.acquired=await acquireCapability(r2.identity,${JSON.stringify(routeWire)},{...opts,replay:capabilityReplay(),allow:p=>p.requester===r2.identity.peerId&&p.target===opts.target&&p.issuer===opts.issuer&&p.endpoint===opts.endpoint&&p.networkId===opts.networkId&&p.providerURL===opts.providerURL&&p.role===opts.role});return true})()`);
+   await evaluate(b,`(async()=>{const {acquireCapability}=await import("/src/discovery/capability-client.mjs");const {capabilityReplay}=await import("/src/discovery/capabilities.mjs");const opts=${JSON.stringify(answerOpts)};r2.acquired=await acquireCapability(r2.identity,${JSON.stringify(routeWire)},{...opts,replay:capabilityReplay(),allow:p=>p.requester===r2.identity.peerId&&p.target===opts.target&&p.issuer===opts.issuer&&p.endpoint===opts.endpoint&&p.networkId===opts.networkId&&p.providerURL===opts.providerURL&&p.role===opts.role});return true})()`);
    const connected=await Promise.all([
     evaluate(c,"r2.offerViaMailbox(r2.peer,r2.acquired,{allow:()=>true}).then(()=>{delete r2.acquired;return true})"),
-    evaluate(b,`r2.answerViaMailbox(r2.peer,${JSON.stringify(m.answer)},{allow:()=>true}).then(()=>true)`)
+    evaluate(b,"r2.answerViaMailbox(r2.peer,r2.acquired,{allow:()=>true}).then(()=>{delete r2.acquired;return true})")
    ]);
-   assert.deepEqual(connected,[true,true]);assert.equal(issued,1);assert.equal(m.stats().grants,1);
+   assert.deepEqual(connected,[true,true]);assert.equal(issued,2);assert.equal(m.stats().grants,2);
    const stats=m.stats();assert.ok(stats.offerSent&&stats.offerTaken&&stats.answerSent&&stats.answerTaken);
   }finally{await m.close()}
   rtt=await evaluate(c,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);
@@ -180,7 +182,7 @@ try{
   assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
   await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
   if(failover)assert.equal(selectedRoutes,2);
-  console.log(JSON.stringify({case:"R9-https-capability-return",tlsFixturePinned:true,offerGrantFetched:true,answerRolePreprovisioned:true,publicRouteProvidedByHarness:true,unauthorizedRequesterRejected:true,localDenial:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
+  console.log(JSON.stringify({case:"R9-https-both-roles",tlsFixturePinned:true,offerGrantFetched:true,answerGrantFetched:true,answerRolePreprovisioned:false,publicRouteProvidedByHarness:true,unauthorizedRequesterRejected:true,localDenial:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,returningTokensPreprovisioned:false,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
   await cmd("Target.disposeBrowserContext",{browserContextId});
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{
