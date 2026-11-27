@@ -3,7 +3,7 @@ import {randomNonce,decode64} from "../identity/identity.mjs";
 import {ContactCache,CONTACT_LIMITS,signContact,verifyContact,exact,check,validId} from "./contacts.mjs";
 const enc=new TextEncoder();
 const MAX_PENDING=4,MAX_REQUESTS=32,QUERY_MS=5000;
-const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE"];
+const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL"];
 function parse(wire){
   check(typeof wire==="string"&&enc.encode(wire).length<=3000,"Discovery frame cap");
   const x=JSON.parse(wire);
@@ -28,6 +28,7 @@ export class DiscoveryNode{
   }
   async receive(peerId,wire){
     const s=this.live(peerId),x=parse(wire);
+    if(x.type==="INTRO_SIGNAL"){check(this.introductions,"Introductions disabled");await this.introductions.receive(peerId,x.id,x.body);return}
     if(x.type==="NEIGHBOR_RESPONSE"){
       check(exact(x.body,["records"])&&Array.isArray(x.body.records)&&x.body.records.length<=CONTACT_LIMITS.response,"Invalid response");
       const p=s.pending.get(x.id);check(p,"Unexpected response");s.pending.delete(x.id);clearTimeout(p.timer);
@@ -71,5 +72,5 @@ export class DiscoveryNode{
     });
   }
   detach(id){const s=this.links.get(id);if(!s)return;this.links.delete(id);for(const p of s.pending.values()){clearTimeout(p.timer);p.reject(Error("Bootstrap disconnected"))}s.pending.clear()}
-  close(){this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
+  close(){this.introductions?.close();this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
 }
