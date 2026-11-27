@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -115,7 +115,20 @@ try{
     await until(async()=>await evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].state==='ready'`)&&await evaluate(right,`globalThis.meshLab.links[${JSON.stringify(li)}].state==='ready'`),"mesh edge ready",40000);
   }
   const ping=async(s,id)=>evaluate(s,`globalThis.meshLab.links[${JSON.stringify(id)}].ping()`);
-  await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);await edge(a,c,ids[0],ids[2]);
+  await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);
+  // D1: discover over a sparse topology, before establishing the third edge.
+  for(const s of [a,b,c])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;m.discovery=new DiscoveryNode(m.identity);for(const [id,link] of Object.entries(m.links))m.discovery.attach(id,link.protocol);return true})()`);
+  assert.equal(await evaluate(a,`!!globalThis.meshLab.links[${JSON.stringify(ids[2])}]`),false);
+  await evaluate(c,"globalThis.meshLab.discovery.advertise(true)");
+  await until(()=>evaluate(b,`!!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B learns consented C record");
+  const discovered=await evaluate(a,`globalThis.meshLab.discovery.query(${JSON.stringify(ids[1])})`);
+  assert.deepEqual(discovered,[ids[2]]);
+  await evaluate(c,"globalThis.meshLab.discovery.advertise(false)");
+  await until(()=>evaluate(b,`!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B processes withdrawal");
+  assert.deepEqual(await evaluate(a,`globalThis.meshLab.discovery.query(${JSON.stringify(ids[1])})`),[]);
+  for(const s of [a,b,c])await evaluate(s,"globalThis.meshLab.discovery.close();true");
+  console.log(JSON.stringify({case:"D1-D7-subset",physicalHosts:1,tabs:3,initialEdges:2,discoveredViaNeighbor:true,withdrawalStopsAdvertisement:true,automaticDirectConnection:false}));
+  await edge(a,c,ids[0],ids[2]);
   const edges={AB:await ping(a,ids[1]),BC:await ping(b,ids[2]),AC:await ping(a,ids[2])};
   assert.ok(Object.values(edges).every(n=>Number.isFinite(n)&&n>=0));
   await cmd("Target.closeTarget",{targetId:B.targetId});

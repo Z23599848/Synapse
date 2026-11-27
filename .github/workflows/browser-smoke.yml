@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, engineering/p1-identity-prototype]
+    branches: [main, engineering/p1-identity-prototype, engineering/p1-webrtc-lab]
   workflow_dispatch:
 permissions:
   contents: read

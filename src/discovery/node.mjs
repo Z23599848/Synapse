@@ -1,6 +1,6 @@
 // Explicitly consented, one-hop discovery over already authenticated LabChannel.
 import {randomNonce,decode64} from "../identity/identity.mjs";
-import {ContactCache,CONTACT_LIMITS,signContact,exact,check,validId} from "./contacts.mjs";
+import {ContactCache,CONTACT_LIMITS,signContact,verifyContact,exact,check,validId} from "./contacts.mjs";
 const enc=new TextEncoder();
 const MAX_PENDING=4,MAX_REQUESTS=32,QUERY_MS=5000;
 const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE"];
@@ -34,8 +34,9 @@ export class DiscoveryNode{
       try{
         const output=[],seen=new Set();
         for(const w of x.body.records){
-          const rec=await this.cache.ingest(w);const id=rec.body.peerId;
-          check(id!==this.identity.peerId&&id!==peerId&&!seen.has(id)&&rec.body.introduce,"Invalid introduced contact");
+          const verified=await verifyContact(w);const id=verified.body.peerId;
+          check(id!==this.identity.peerId&&id!==peerId&&!seen.has(id)&&verified.body.introduce,"Invalid introduced contact");
+          const rec=await this.cache.ingest(w);
           seen.add(id);if(this.cache.get(id))output.push(id);
         }
         p.resolve(output);
