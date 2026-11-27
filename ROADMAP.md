@@ -12,4 +12,4 @@
 Gates are sequential for release decisions; research can overlap after dependencies are satisfied. No fixed dates or throughput claims. See [backlog](docs/planning/BACKLOG.md).
 
 ## Current checkpoint (2026-11-27)
-P0 baseline approved; P1 remains active (P1-08/P1-10). SR-01–04 and SR-05a lab increments merged through PR #34 (07e5fad). Current SR-05b bounded fresh-session retry; next CI and Chromium verification, SR-06/07 and P1-09 subject to prerequisite review. Physical C2–C7 deferred, not waived; P1 exit and P2–P5 gates unchanged. See [execution status](docs/planning/P1-EXECUTION-STATUS.md) and [Kanban](docs/planning/P1-KANBAN.md).
+P0 baseline approved; P1 remains active (P1-08/P1-10). SR-01–04 and SR-05a/b lab increments merged through PR #35 (74914c5). Current SR-06a recovery freshness; next validation, SR-07 and P1-09 durable identity/revocation subject to prerequisite review. Physical C2–C7 deferred, not waived; P1 exit and P2–P5 gates unchanged. See [execution status](docs/planning/P1-EXECUTION-STATUS.md) and [Kanban](docs/planning/P1-KANBAN.md).
