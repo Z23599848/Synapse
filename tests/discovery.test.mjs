@@ -34,3 +34,45 @@ test("cold start, invalid limits and disconnect",async t=>{
  assert.throws(()=>a.query(b.identity.peerId),/bootstrap/);connect(a,b);assert.throws(()=>a.query(b.identity.peerId,17));
  a.detach(b.identity.peerId);assert.throws(()=>a.query(b.identity.peerId),/bootstrap/);
 });
+
+test("restricted contact disclosure defaults deny and filters direct advertisements",async t=>{
+ const [ia,ib,ic]=await Promise.all([createIdentity(),createIdentity(),createIdentity()]);
+ let allow=false;
+ const a=new DiscoveryNode(ia,{restrictedDisclosure:true,allowDisclosure:x=>allow&&x.kind==="contact"&&x.subject===ia.peerId&&x.recipient===ib.peerId}),b=new DiscoveryNode(ib),c=new DiscoveryNode(ic);
+ t.after(()=>[a,b,c].forEach(n=>n.close()));
+ const ab=connect(a,b),ac=connect(a,c);
+ await a.advertise(true);await ab();await ac();
+ assert.equal(b.cache.get(ia.peerId),null);assert.equal(c.cache.get(ia.peerId),null);
+ allow=true;await a.advertise(true);await ab();await ac();
+ assert.ok(b.cache.get(ia.peerId));assert.equal(c.cache.get(ia.peerId),null);
+ allow=false;await a.advertise(false);await ab();await ac();
+ assert.equal(b.cache.get(ia.peerId),null);assert.equal(c.cache.get(ia.peerId),null);
+ assert.equal(a.links.get(ib.peerId).contactDisclosed,false);
+ assert.equal(c.links.get(ia.peerId).seen.size,0);
+});
+test("restricted relay discloses contacts only to approved authenticated recipient",async t=>{
+ const [ia,ib,ic,id]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+ let enabled=false;
+ const a=new DiscoveryNode(ia),b=new DiscoveryNode(ib,{restrictedDisclosure:true,allowDisclosure:x=>enabled&&x.kind==="contact"&&x.subject===ic.peerId&&x.recipient===ia.peerId}),c=new DiscoveryNode(ic),d=new DiscoveryNode(id);
+ t.after(()=>[a,b,c,d].forEach(n=>n.close()));
+ const ab=connect(a,b),bc=connect(b,c),bd=connect(b,d);
+ await c.advertise(true);await bc();
+ assert.deepEqual(await a.query(ib.peerId),[]);await ab();
+ enabled=true;
+ assert.deepEqual(await d.query(ib.peerId),[]);await bd();
+ assert.deepEqual(await a.query(ib.peerId),[ic.peerId]);await ab();
+ enabled=false;
+ assert.deepEqual(await a.query(ib.peerId),[]);await ab();
+ assert.ok(a.cache.get(ic.peerId),"previously disclosed records cannot be erased remotely");
+});
+test("restricted disclosure requires literal synchronous approval and fails closed",async t=>{
+ const [a,b,c]=await Promise.all([createIdentity(),createIdentity(),createIdentity()]);
+ const deny=new DiscoveryNode(a,{restrictedDisclosure:true});
+ t.after(()=>deny.close());
+ assert.equal(deny.canDisclose("contact",b.peerId,c.peerId),false);
+ for(const policy of [()=>1,()=>undefined,()=>Promise.resolve(true),async()=>{throw Error("policy failed")},()=>{throw Error("policy failed")}]){
+  const node=new DiscoveryNode(a,{restrictedDisclosure:true,allowDisclosure:policy});
+  assert.equal(node.canDisclose("contact",b.peerId,c.peerId),false);node.close();
+ }
+ assert.throws(()=>new DiscoveryNode(a,{restrictedDisclosure:"yes"}),/policy/);
+});
