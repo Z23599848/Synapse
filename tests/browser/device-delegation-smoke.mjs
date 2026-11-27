@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/identity/names.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -147,6 +147,26 @@ try{
   assert.equal(await rejectObserve(V3,"observeWithdrawal",withdrawal,"Stale device sequence"),true);
   await evaluate(V3.sessionId,"lab.ledger.close();true");
   console.log(JSON.stringify({case:"P1-09c.1-persistent-device-withdrawal",browser:info.Browser,physicalHosts:1,independentContexts:4,sameOriginTabs:2,concurrentProvisionOneWinner:true,sharedLedger:true,concurrentStaleAuthorizationCannotOverrideWithdrawal:true,pendingProofRejected:true,newChallengeRejected:true,equalSequenceConflictRejected:true,idempotentWithdrawal:true,scopeIsolation:true,independentContextDenied:true,closedBothTabsAndReopened:true,withdrawalBeyondCertificateExpiry:true,higherSequenceReauthorization:true,staleWithdrawalRejected:true,syntheticVerifierPin:true,globalRevocation:false}));
+
+  // P1-09d: public name wires from distinct root contexts; no connection or trust implied.
+  const nameNetwork=verifier.peerId;
+  for(const t of [R,N,V3])await evaluate(t.sessionId,`(async()=>{lab.names=await import('/src/identity/names.mjs');lab.nameOpts={networkId:${JSON.stringify(nameNetwork)},clock:()=>${now},allow:lab.allow};return true})()`);
+  await evaluate(V3.sessionId,"lab.nameTable=new lab.names.ScopedNameTable(lab.nameOpts);true");
+  const issueName=(t,name,seq)=>evaluate(t.sessionId,`lab.names.issueNameRecord(lab.identity,{...lab.nameOpts,name:${JSON.stringify(name)},seq:${seq}})`);
+  const seeName=(w,owner)=>evaluate(V3.sessionId,`lab.nameTable.observe(${JSON.stringify(w)},{rootPeerId:${JSON.stringify(owner.peerId)}})`);
+  const resolveName=name=>evaluate(V3.sessionId,`lab.nameTable.resolve(${JSON.stringify(name)})`);
+  const nameA=await issueName(R,"shared",1),nameB=await issueName(N,"shared",1);
+  await seeName(nameA,root);await seeName(nameB,replacement);
+  assert.deepEqual(await resolveName("shared"),{status:"ambiguous",roots:[root.peerId,replacement.peerId].sort()});
+  const renamed=await issueName(R,"genesis",2);await seeName(renamed,root);
+  assert.deepEqual(await resolveName("shared"),{status:"single-candidate",roots:[replacement.peerId]});
+  assert.equal(await evaluate(V3.sessionId,`lab.reject(()=>lab.nameTable.observe(${JSON.stringify(nameA)},{rootPeerId:${JSON.stringify(root.peerId)}}),/Stale name sequence/)`),true);
+  const released=await issueName(N,"",2);await seeName(released,replacement);
+  assert.equal((await resolveName("shared")).status,"not-found");
+  assert.equal((await resolveName("genesis")).status,"single-candidate");
+  assert.equal(await evaluate(V3.sessionId,`lab.reject(()=>lab.nameTable.observe(${JSON.stringify(renamed)},{rootPeerId:${JSON.stringify(replacement.peerId)}}),/Unexpected name network or root/)`),true);
+  await evaluate(V3.sessionId,"lab.nameTable.close();true");
+  console.log(JSON.stringify({case:"P1-09d-scoped-names",browser:info.Browser,physicalHosts:1,rootContexts:2,publicWireOnly:true,collisionAmbiguous:true,rename:true,staleRejected:true,withdrawal:true,wrongRootRejected:true,globalUniqueness:false,transportAuthorization:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}

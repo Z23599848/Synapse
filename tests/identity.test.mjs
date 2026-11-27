@@ -1,3 +1,4 @@
+import {issueNameRecord,verifyNameRecord,ScopedNameTable,NAME_LIMITS} from "../src/identity/names.mjs";
 import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS,issueDeviceWithdrawal,openPersistentDeviceLedger,DEVICE_LEDGER_LIMITS} from "../src/identity/delegation.mjs";
 import {provisionPersistentIdentity,openPersistentIdentity} from "../src/identity/persistent.mjs";
 import test from "node:test";
@@ -360,4 +361,73 @@ test("configured device ledger cannot silently fall back to stateless verificati
  const proof=await proveDeviceAuthorization(f.device,f.certificate,v.challenge,f.options);
  f.ledger.close();await assert.rejects(v.verify(proof),/closed/);
  assert.equal((await verifyDeviceAuthorization(f.certificate,f.options)).body.device,f.device.peerId);
+});
+
+const nameNetwork=c.peerId, nameOpts={networkId:nameNetwork,allow:()=>true,clock:()=>now};
+const named=(root,name,seq,opts={})=>issueNameRecord(root,{...nameOpts,name,seq,...opts});
+const checkName=(w,root=a,opts={})=>verifyNameRecord(w,{...nameOpts,rootPeerId:root.peerId,...opts});
+const observeName=(table,w,root=a)=>table.observe(w,{rootPeerId:root.peerId});
+test("scoped name signature, canonical root and namespace",async()=>{
+ const w=await named(a,"genesis",1),v=await checkName(w);
+ assert.equal(v.body.name,"genesis");assert.equal(v.body.root,a.peerId);assert.equal(v.body.network,nameNetwork);
+ await assert.rejects(checkName(w,b),/Unexpected name/);
+ await assert.rejects(checkName(w,a,{networkId:b.peerId}),/Unexpected name/);
+ const x=JSON.parse(w);x.rootSpki=b.spki;await assert.rejects(checkName(JSON.stringify(x)),/fingerprint/);
+ x.rootSpki=a.spki;x.body.name="changed";await assert.rejects(checkName(JSON.stringify(x)),/signature/);
+});
+test("names reject invalid spelling, wire shape, bounds and consent",async()=>{
+ for(const n of ["Abc","ab","éve"," eve","a--b","a-","a".repeat(25),"a_b"])await assert.rejects(named(a,n,1),/name/);
+ const w=await named(a,"genesis",1),x=JSON.parse(w);x.body.extra=true;
+ await assert.rejects(checkName(JSON.stringify(x)),/fields/);
+ await assert.rejects(checkName("x".repeat(NAME_LIMITS.wire+1)),/wire/);
+ await assert.rejects(named(a,"genesis",0),/sequence/);
+ await assert.rejects(named(a,"genesis",1,{ttlMs:0}),/lifetime/);
+ await assert.rejects(named(a,"genesis",1,{allow:()=>false}),/consent/);
+ await assert.rejects(checkName(w,a,{allow:async()=>true}),/consent/);
+});
+test("name collisions return all sorted roots with no authoritative winner",async()=>{
+ const t=new ScopedNameTable(nameOpts),wa=await named(a,"shared",1),wb=await named(b,"shared",1);
+ await observeName(t,wa);assert.deepEqual(t.resolve("shared"),{status:"single-candidate",roots:[a.peerId]});
+ await observeName(t,wb,b);assert.deepEqual(t.resolve("shared"),{status:"ambiguous",roots:[a.peerId,b.peerId].sort()});
+ assert.deepEqual(t.resolve("missing"),{status:"not-found",roots:[]});
+});
+test("rename, withdrawal, stale conflict and explicit higher-sequence reclaim",async()=>{
+ const t=new ScopedNameTable(nameOpts),first=await named(a,"genesis",1);
+ await observeName(t,first);await observeName(t,first);
+ await assert.rejects(observeName(t,await named(a,"other",1)),/Conflicting/);
+ await observeName(t,await named(a,"second",2));assert.equal(t.resolve("genesis").status,"not-found");
+ const withdrawn=await named(a,"",3);await observeName(t,withdrawn);await observeName(t,withdrawn);
+ assert.equal(t.resolve("second").status,"not-found");await assert.rejects(observeName(t,first),/Stale/);
+ await observeName(t,await named(a,"genesis",4));assert.equal(t.resolve("genesis").status,"single-candidate");
+ await assert.rejects(observeName(t,withdrawn),/Stale/);
+});
+test("expiry, future skew, retained high-water and clock rollback",async()=>{
+ let time=now;const t=new ScopedNameTable({...nameOpts,clock:()=>time});
+ const short=await named(a,"genesis",5,{ttlMs:10});await observeName(t,short);
+ time=now+10;assert.equal(t.resolve("genesis").status,"not-found");
+ await assert.rejects(checkName(short,a,{clock:()=>time}),/lifetime/);
+ await assert.rejects(observeName(t,await named(a,"genesis",4,{clock:()=>time})),/Stale/);
+ await assert.rejects(checkName(await named(a,"genesis",6,{clock:()=>now+6000})),/issuance/);
+ time=now;assert.throws(()=>t.resolve("genesis"),/regressing/);
+});
+test("bounded name history fails closed without eviction",async()=>{
+ const t=new ScopedNameTable({...nameOpts,limit:1});
+ await observeName(t,await named(a,"",1));
+ await assert.rejects(observeName(t,await named(b,"other",1),b),/full/);
+ await observeName(t,await named(a,"genesis",2));assert.equal(t.resolve("genesis").status,"single-candidate");
+});
+test("concurrent lower sequence cannot replace higher withdrawal",async()=>{
+ const t=new ScopedNameTable(nameOpts),old=await named(a,"genesis",1),withdrawn=await named(a,"",2);
+ await Promise.all([observeName(t,old).catch(e=>assert.match(e.message,/Stale/)),observeName(t,withdrawn)]);
+ assert.equal(t.resolve("genesis").status,"not-found");
+ await assert.rejects(observeName(t,old),/Stale/);
+});
+test("name table checks live consent and closure",async()=>{
+ let allowed=true;const t=new ScopedNameTable({...nameOpts,allow:()=>allowed});
+ const w=await named(a,"genesis",1);
+ const pending=observeName(t,w);allowed=false;await assert.rejects(pending,/consent/);
+ assert.throws(()=>t.resolve("genesis"),/consent/);allowed=true;
+ assert.equal(t.resolve("genesis").status,"not-found");
+ await observeName(t,w);t.close();assert.throws(()=>t.resolve("genesis"),/closed/);
+ await assert.rejects(observeName(t,w),/closed/);
 });
