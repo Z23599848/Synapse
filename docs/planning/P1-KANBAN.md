@@ -11,7 +11,7 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | R6 automatic signaling | #3 #8 | 45930433172; preprovisioned mailbox/pins |
 | Review | R7 route fallback | #3 #8 | 45930674548; preflight only |
 | Review | R8 signed route discovery | #3 #8 | 45931273471 unit, 45931350914 real Chromium; no capability acquisition |
-| In progress | R9 authorized capability acquisition | #3 #8 | signed request/grant primitive; 80/80 unit tests 45931998829; HTTPS offer acquisition and Chromium test added; CI pending; answer-role acquisition and independent provider remain open |
+| In progress | R9 authorized capability acquisition | #3 #8 | signed request/grant primitive; 80/80 unit tests 45931998829; HTTPS offer acquisition passed 45932344875; both-role acquisition implemented and CI pending; independent provider and cold-start remain open |
 | Backlog | Asymmetric/mid-handshake failover and full cold start | #3 #8 | no claim of completed discovery |
 | Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design and review outstanding |
 | Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
