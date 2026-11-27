@@ -46,3 +46,22 @@ test("expired and withdrawn routes or consent revoked during issuance cannot aut
  await assert.rejects(redeemCapability(g,w,withdrawal,{issuer:provider.peerId,requester:a.peerId,allow,replay:capabilityReplay(),now}),/mismatch/);
  let consent=true;await assert.rejects(issue(w,{allow:()=>consent,mint:()=>{consent=false;return token}}),/denied/);
 });
+
+test("answer role is independently signed by route owner and bound to the opposite peer",async()=>{
+ const answerToken=encode64(crypto.getRandomValues(new Uint8Array(32)));
+ const policy=x=>x.networkId===networkId&&x.requester===b.peerId&&x.target===a.peerId&&x.endpoint===endpoint&&x.role==="answer";
+ const w=await createCapabilityRequest(b,route,{networkId,target:a.peerId,endpoint,role:"answer",allow:policy,now});
+ const g=await issue(w,{allow:policy,mint:()=>answerToken});
+ assert.equal(JSON.parse(g).body.role,"answer");
+ assert.deepEqual(await redeem(g,w,{requester:b.peerId,allow:policy}),{url:endpoint,token:answerToken});
+ await assert.rejects(redeem(g,w,{requester:a.peerId,allow:()=>true}),/recipient/);
+ await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,role:"answer",allow:()=>true,now}),/mismatch/);
+ const x=JSON.parse(w);x.body.role="offer";
+ await assert.rejects(issue(JSON.stringify(x),{allow:()=>true}),/mismatch|signature/);
+});
+test("offer and answer grants cannot be exchanged between distinct signed requests",async()=>{
+ const w=await request(),g=await issue(w);
+ const aw=await createCapabilityRequest(b,route,{networkId,target:a.peerId,endpoint,role:"answer",allow:()=>true,now});
+ await assert.rejects(redeem(g,aw,{requester:b.peerId,allow:()=>true}),/binding/);
+ await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,role:"relay",allow:()=>true,now}),/role/);
+});
