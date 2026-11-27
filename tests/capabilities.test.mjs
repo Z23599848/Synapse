@@ -65,3 +65,14 @@ test("offer and answer grants cannot be exchanged between distinct signed reques
  await assert.rejects(redeem(g,aw,{requester:b.peerId,allow:()=>true}),/binding/);
  await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,role:"relay",allow:()=>true,now}),/role/);
 });
+
+test("capability expiration during asynchronous signing or verification is rejected",async()=>{
+ const advancing=()=>{let calls=0;return ()=>calls++===0?now:now+15000};
+ await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,allow,clock:advancing()}),/Expired/);
+ const w=await request(),g=await issue(w);
+ let minted=0;
+ await assert.rejects(issue(w,{clock:advancing(),mint:()=>{minted++;return token}}),/Expired/);
+ assert.equal(minted,0);
+ await assert.rejects(redeem(g,w,{now:undefined,clock:advancing()}),/Expired/);
+ let checks=0;await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,now,allow:()=>++checks===1}),/denied/);
+});
