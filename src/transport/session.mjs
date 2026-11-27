@@ -19,9 +19,9 @@ export function parseFrame(wire, session, nextSeq) {
 
 // Reliable ordered channel protocol. Start only after verified signaling.
 export class LabChannel {
-  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame}={}) {
+  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}}={}) {
     requireThat(TOKEN.test(session),"Invalid session");
-    this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;
+    this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;this.initiator=initiator;this.onHandshake=onHandshake;
     this.discoveryHandler=null;this.discoveryQueue=Promise.resolve();this.discoveryPending=0;this.discoveryReceived=0;this.discoverySent=0;
     this.tx=0; this.rx=0; this.helloSent=false; this.helloReceived=false; this.ready=false; this.closed=false; this.samples=[]; this.pending=null; this.receivedPings=0;
     this.onOpen=()=>this.safe(()=>this.start());
@@ -33,12 +33,14 @@ export class LabChannel {
     channel.addEventListener("close",this.onClose);
     channel.addEventListener("error",this.onError);
     this.helloTimer=setTimeout(()=>this.close("HELLO timeout"),LIMITS.setupMs);
+    // An open state may precede or outlive the open event. Recheck only until HELLO is sent.
+    this.openPoll=setInterval(()=>this.onOpen(),50);
     if(channel.readyState==="open") this.onOpen();
   }
   safe(fn) { if(this.closed)return; try{fn()}catch(e){this.close(e.message)} }
   start() {
-    if(this.helloSent)return;
-    this.helloSent=true; this.send("HELLO",randomNonce()); this.maybeReady();
+    if(this.helloSent||this.channel.readyState!=="open"||(!this.initiator&&!this.helloReceived))return;
+    this.helloSent=true;clearInterval(this.openPoll);this.send("HELLO",randomNonce());this.onHandshake("hello-sent");this.maybeReady();
   }
   maybeReady() {
     if(this.closed||this.ready||!this.helloSent||!this.helloReceived)return;
@@ -67,8 +69,8 @@ export class LabChannel {
     this.rx++;
     if(!this.helloReceived){
       requireThat(f.type==="HELLO","Expected HELLO");
-      this.helloReceived=true;
-      this.maybeReady();return;
+      this.helloReceived=true;this.onHandshake("hello-received");
+      this.start();this.maybeReady();return;
     }
     requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
     if(f.type==="DISCOVERY"){
@@ -97,7 +99,7 @@ export class LabChannel {
   }
   close(reason="Closed") {
     if(this.closed)return;
-    this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);
+    this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);clearInterval(this.openPoll);
     if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
     for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
     try{this.channel.close()}catch{}
@@ -158,7 +160,7 @@ export class PeerLab {
   attach(c){this.channel=c;this.record("channel-attached");this.activate()}
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
-    this.protocol=new LabChannel(this.channel,this.session,{maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
+    this.protocol=new LabChannel(this.channel,this.session,{initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
       if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
   }
