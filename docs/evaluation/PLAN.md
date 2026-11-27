@@ -26,3 +26,5 @@ P1-09a bounded identity experiment: explicit provision, pinned reopen, keypair p
 P1-09a initial unit evidence: 22/22 identity, 146/146 integration (includes identity), six workflows passed on 05ac019. Dedicated real IndexedDB experiment added, pending CI. P1-09b proposed isolated root-signed device authorization and proof-of-possession tests; no implementation or recovery acceptance yet.
 
 P1-09a final actual IndexedDB Chromium 46001513537 and all six workflows passed; merged #41. P1-09b isolated device certificate/proof candidate: verify root pin, scope, canonical fields, time, one-shot challenge, replacement device, consent, tamper and key substitution with actual WebCrypto; dedicated independent-context Chromium after unit CI. No full recovery or transport acceptance.
+
+P1-09b initial actual WebCrypto tests passed: identity 30/30, integration 154/154 including identity, six workflows on e1b587a. Dedicated four-context Chromium pending. P1-09c.1 proposal adds signed withdrawal, monotonic durable ledger, stale/equal-conflict rejection, local reauthorization and proof-time rechecks; no implementation or global revocation acceptance yet.
