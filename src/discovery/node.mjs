@@ -11,10 +11,18 @@ function parse(wire){
   decode64(x.id,16);return x;
 }
 export class DiscoveryNode{
-  constructor(identity){this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
+  constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false}={}){check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
+  canDisclose(kind,subject,recipient){
+    if(!this.restrictedDisclosure)return true;
+    try{
+      const decision=this.allowDisclosure(Object.freeze({kind,subject,recipient}));
+      if(decision&&typeof decision.then==="function")Promise.resolve(decision).catch(()=>{});
+      return decision===true;
+    }catch{return false}
+  }
   attach(peerId,link){
     validId(peerId);check(!this.closed&&peerId!==this.identity.peerId&&link?.ready&&!link.closed&&!this.links.has(peerId)&&this.links.size<32,"Invalid discovery link");
-    const state={link,seen:new Set(),pending:new Map(),record:null};this.links.set(peerId,state);
+    const state={link,seen:new Set(),pending:new Map(),record:null,contactDisclosed:false,routeDisclosed:false};this.links.set(peerId,state);
     try{link.setDiscoveryHandler(wire=>this.receive(peerId,wire))}catch(e){this.links.delete(peerId);throw e}
   }
   live(id){const s=this.links.get(id);check(!this.closed&&s&&s.link.ready&&!s.link.closed,"No live authenticated bootstrap");return s}
@@ -24,7 +32,11 @@ export class DiscoveryNode{
     const seq=++this.seq,wire=await signContact(this.identity,{seq,introduce:consent,now});
     if(this.closed||seq!==this.seq)return;
     this.advertisement=consent?wire:null;
-    for(const s of this.links.values())if(s.link.ready&&!s.link.closed)this.send(s,"ADVERTISE",randomNonce(),{record:wire});
+    for(const [id,s] of this.links){
+      if(!s.link.ready||s.link.closed)continue;
+      if(consent?!this.canDisclose("contact",this.identity.peerId,id):this.restrictedDisclosure&&!s.contactDisclosed)continue;
+      this.send(s,"ADVERTISE",randomNonce(),{record:wire});s.contactDisclosed=consent;
+    }
   }
   async receive(peerId,wire){
     const s=this.live(peerId),x=parse(wire);
@@ -58,7 +70,7 @@ export class DiscoveryNode{
     const records=[];
     for(const [id,other] of this.links){
       if(id===peerId||!other.link.ready||other.link.closed||other.record!==id)continue;
-      const rec=this.cache.get(id);if(!rec)continue;
+      const rec=this.cache.get(id);if(!rec||!this.canDisclose("contact",id,peerId))continue;
       const candidate=[...records,rec.wire];
       if(enc.encode(JSON.stringify({v:0,type:"NEIGHBOR_RESPONSE",id:x.id,body:{records:candidate}})).length>3000)break;
       records.push(rec.wire);if(records.length>=x.body.limit)break;

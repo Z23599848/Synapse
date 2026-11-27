@@ -50,3 +50,41 @@ test("persistent route guard requires explicit storage and cannot be fabricated"
  assert.throws(()=>new PersistentRouteGuard(null,networkId,local.peerId),/openPersistentRoutes/);
  assert.throws(()=>new RouteCache(networkId,{ledger:{observe:async()=>{}}}),/Invalid persistent route guard/);
 });
+
+test("restricted route advertisements and withdrawals disclose only to intended links",async t=>{
+ const [ia,ib,ic]=await Promise.all(Array.from({length:3},()=>createIdentity()));
+ let enabled=false;
+ const a=new DiscoveryNode(ia,{restrictedDisclosure:true,allowDisclosure:x=>enabled&&x.kind==="route"&&x.subject===ia.peerId&&x.recipient===ib.peerId}),b=new DiscoveryNode(ib),c=new DiscoveryNode(ic);
+ const [ra,rb,rc]=[a,b,c].map(n=>new RouteDiscovery(n,networkId));t.after(()=>[a,b,c].forEach(n=>n.close()));
+ const ab=connect(a,b),ac=connect(a,c);
+ await ra.advertise(endpoints,{allow:()=>true});await ab();await ac();
+ assert.equal(rb.cache.get(ia.peerId),null);assert.equal(rc.cache.get(ia.peerId),null);
+ enabled=true;await ra.advertise(endpoints,{allow:()=>true});await ab();await ac();
+ assert.deepEqual(rb.cache.get(ia.peerId).body.endpoints,endpoints);assert.equal(rc.cache.get(ia.peerId),null);
+ enabled=false;await ra.advertise([]);await ab();await ac();
+ assert.equal(rb.cache.get(ia.peerId),null);assert.equal(rc.cache.get(ia.peerId),null);
+ assert.equal(c.links.get(ia.peerId).seen.size,0);
+});
+test("restricted relay filters route metadata independently of contact policy",async t=>{
+ const [ia,ib,ic,id]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+ let mode="contact";
+ const a=new DiscoveryNode(ia),b=new DiscoveryNode(ib,{restrictedDisclosure:true,allowDisclosure:x=>x.kind===mode&&x.subject===ic.peerId&&x.recipient===ia.peerId}),c=new DiscoveryNode(ic),d=new DiscoveryNode(id);
+ const [ra,rb,rc,rd]=[a,b,c,d].map(n=>new RouteDiscovery(n,networkId));t.after(()=>[a,b,c,d].forEach(n=>n.close()));
+ const ab=connect(a,b),bc=connect(b,c),bd=connect(b,d);
+ await rc.advertise(endpoints,{allow:()=>true});await bc();
+ assert.deepEqual(await ra.query(ib.peerId),[]);await ab();
+ mode="route";assert.deepEqual(await rd.query(ib.peerId),[]);await bd();
+ assert.deepEqual(await ra.query(ib.peerId),[{peerId:ic.peerId,endpoints,trusted:false}]);await ab();
+ mode="none";assert.deepEqual(await ra.query(ib.peerId),[]);await ab();
+ assert.ok(ra.cache.get(ic.peerId));
+});
+test("mutating caller endpoints cannot convert positive advertisement into withdrawal",async t=>{
+ const [ia,ib]=await Promise.all([createIdentity(),createIdentity()]);
+ const a=new DiscoveryNode(ia,{restrictedDisclosure:true}),b=new DiscoveryNode(ib);
+ const ra=new RouteDiscovery(a,networkId),rb=new RouteDiscovery(b,networkId);t.after(()=>[a,b].forEach(n=>n.close()));
+ const drain=connect(a,b),mutable=[...endpoints];
+ const work=ra.advertise(mutable,{allow:()=>true});mutable.length=0;
+ const wire=await work;await drain();
+ assert.deepEqual((await verifyRoute(wire,networkId)).body.endpoints,endpoints);
+ assert.equal(rb.cache.get(ia.peerId),null);assert.equal(b.links.get(ia.peerId).seen.size,0);
+});

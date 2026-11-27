@@ -4,3 +4,5 @@ R2/R3 export/import/prepareManualReturn previously reused the entry timestamp th
 Acceptance: unit tests for expiry while verifying contact/DNA and preparing transport, legacy DNA expiry, invalid/regressing clock, live defaults, consent/revocation at handoff, cleanup after allocation, mutable export snapshot; existing Chromium returning-client scenarios remain green. Dedicated real-browser regression of controlled clock/consent at recovery boundaries to follow if needed. No production or independent security acceptance.
 
 Implementation 34ad22b, seven unit cases a5c3849. Existing browser workflows will exercise default-clock recovery paths. Dedicated unit tests cover deterministic clock advancement and legacy DNA, invalid/regressing time, current revocation, transport cleanup, mutation of export input, live defaults. CI pending.
+
+Verified: 114/114 transport tests (45979225197), existing Chromium reliability (45979225102), six workflows passed on 87ed7c3. Merged #36 (03a5f22). See ../evaluation/runs/P1-SR06a-45979225197.md. Dedicated injected-time cases remain unit evidence, not a separate browser timing experiment. Next SR-07a.
