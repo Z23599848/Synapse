@@ -119,7 +119,8 @@
         "https://github.com/Z23599848/Synapse/actions/runs/45967424195",
         "https://github.com/Z23599848/Synapse/actions/runs/45967572862",
         "https://github.com/Z23599848/Synapse/actions/runs/45979225197",
-        "https://github.com/Z23599848/Synapse/actions/runs/45979225102"
+        "https://github.com/Z23599848/Synapse/actions/runs/45979225102",
+        "https://github.com/Z23599848/Synapse/actions/runs/45980149259"
       ]
     },
     {
@@ -152,7 +153,9 @@
       "issue_number": 12,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/12",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45980149259"
+      ]
     },
     {
       "work_id": "CMP-001",
@@ -223,7 +226,8 @@
         "https://github.com/Z23599848/Synapse/actions/runs/45967424195",
         "https://github.com/Z23599848/Synapse/actions/runs/45967572862",
         "https://github.com/Z23599848/Synapse/actions/runs/45979225197",
-        "https://github.com/Z23599848/Synapse/actions/runs/45979225102"
+        "https://github.com/Z23599848/Synapse/actions/runs/45979225102",
+        "https://github.com/Z23599848/Synapse/actions/runs/45980149259"
       ]
     },
     {
