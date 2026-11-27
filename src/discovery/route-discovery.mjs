@@ -10,6 +10,7 @@ export class RouteDiscovery{
   const seq=++this.seq,record=await signRoute(this.node.identity,{networkId:this.cache.networkId,seq,endpoints});
   check(!this.closed&&seq===this.seq&&(endpoints.length===0||allow()===true),"Route advertisement cancelled");
   for(const s of this.node.links.values())if(s.link.ready&&!s.link.closed)this.node.send(s,"ROUTE_ADVERTISE",randomNonce(),{record});
+  return record;
  }
  async receive(peerId,x){
   check(!this.closed,"Route discovery closed");const s=this.node.live(peerId);
