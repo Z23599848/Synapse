@@ -1,5 +1,5 @@
 # P1 execution handoff — 2026-11-27
-Current: P1-08/P1-10 laboratory hardening, R9 merged in #29 at 97d3549d39dcc9e401d8b748628fa019df7c1f9f. All six workflows on 14f3b74 passed, 84/84 unit tests; dual-role Chromium 45933092320 passed with RTT 0.70 ms. SR-01 author-review freshness fix lab-verified; SR-02 server lease enforcement lab-verified on 2f2bd46: 85/85 unit tests, all six workflows passed, Chromium RTT 1.10 ms. PR #30 remains open pending current-head validation. Main contains merged #25–#29. Physical C2–C7 deferred, independent review and P1 gate remain open.
+Current: P1-08/P1-10 laboratory hardening. Main contains merged #25–#30, latest confirmed integration 727b65f9e33d98245fbda9d7d1a8e9de3134c1d3. R9/SR-01 verified 84/84; SR-02 verified 85/85 and all six workflows, Chromium RTT 1.10 ms on one host. SR-03 on engineering/p1-provider-trust: independent provider-policy resolver, acquisition wrapper and six unit cases implemented, CI pending. Next verify unit suite and integrate signed discovered route hints in real Chromium. Physical C2–C7 deferred, independent review and P1 gate remain open.
 | Work | Observed evidence | Outstanding |
 |---|---|---|
 | P1-01–05 | Local identity/transport; #25/#26 merged; repeated R1 5/5 | Heterogeneous devices, profile signing acceptance, independent review |
