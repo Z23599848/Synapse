@@ -14,7 +14,11 @@ export class DiscoveryNode{
   constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false}={}){check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
   canDisclose(kind,subject,recipient){
     if(!this.restrictedDisclosure)return true;
-    try{return this.allowDisclosure(Object.freeze({kind,subject,recipient}))===true}catch{return false}
+    try{
+      const decision=this.allowDisclosure(Object.freeze({kind,subject,recipient}));
+      if(decision&&typeof decision.then==="function")Promise.resolve(decision).catch(()=>{});
+      return decision===true;
+    }catch{return false}
   }
   attach(peerId,link){
     validId(peerId);check(!this.closed&&peerId!==this.identity.peerId&&link?.ready&&!link.closed&&!this.links.has(peerId)&&this.links.size<32,"Invalid discovery link");
