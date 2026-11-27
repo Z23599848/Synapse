@@ -9,7 +9,11 @@ export class RouteDiscovery{
   check(!this.closed&&Array.isArray(endpoints)&&(endpoints.length===0||allow()===true),"Route consent required");
   const seq=++this.seq,record=await signRoute(this.node.identity,{networkId:this.cache.networkId,seq,endpoints});
   check(!this.closed&&seq===this.seq&&(endpoints.length===0||allow()===true),"Route advertisement cancelled");
-  for(const s of this.node.links.values())if(s.link.ready&&!s.link.closed)this.node.send(s,"ROUTE_ADVERTISE",randomNonce(),{record});
+  for(const [id,s] of this.node.links){
+   if(!s.link.ready||s.link.closed)continue;
+   if(endpoints.length?!this.node.canDisclose("route",this.node.identity.peerId,id):this.node.restrictedDisclosure&&!s.routeDisclosed)continue;
+   this.node.send(s,"ROUTE_ADVERTISE",randomNonce(),{record});s.routeDisclosed=endpoints.length>0;
+  }
   return record;
  }
  async receive(peerId,x){
@@ -24,7 +28,7 @@ export class RouteDiscovery{
    const records=[];
    for(const [id,link] of this.node.links){
     if(id===peerId||!link.link.ready||link.link.closed)continue;
-    const r=this.cache.get(id);if(!r)continue;
+    const r=this.cache.get(id);if(!r||!this.node.canDisclose("route",id,peerId))continue;
     const next=[...records,r.wire];
     if(enc.encode(JSON.stringify({v:0,type:"ROUTE_RESPONSE",id:x.id,body:{records:next}})).length>3000)break;
     records.push(r.wire);if(records.length>=x.body.limit)break;
