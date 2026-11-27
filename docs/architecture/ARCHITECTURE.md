@@ -49,3 +49,5 @@ SR-07b candidate adds default node-lifetime inbound budgets independent of link 
 SR-07b final 126/126, six workflows and dedicated four-tab resource experiment 45989294268 passed; merged #38. Admission design review (../security/P1-ADMISSION-REVIEW.md) recommends opt-in independently pinned local admission as next experiment; not a production decision.
 
 SR-07c candidate binds discovery admission to verified transport fingerprints and independent local policy. Local authorization occurs after signed signaling, so transport establishment costs remain outside this protection. No new central service or wire format. See ../experiments/P1-PINNED-ADMISSION.md.
+
+SR-07c initial 131/131 and six workflows passed on 5d5dd6b; dedicated Chromium pending. SR-07d fairness proposal retains hard lifetime limits with possible separate local rate and reservation controls, not implemented or approved. See ../experiments/P1-FAIRNESS-REVIEW.md.
