@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createMailbox} from "./support/rendezvous-mailbox.mjs";
-import {offerViaMailbox,answerViaMailbox,selectMailbox} from "../src/discovery/rendezvous.mjs";
+import {offerViaMailbox,answerViaMailbox,selectMailbox,prepareCoordinatedSelection} from "../src/discovery/rendezvous.mjs";
 async function send(c,action,wire=""){return fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action,wire})})}
 test("one-shot role isolation, ordering and replay rejection",async t=>{
  const m=await createMailbox({origins:[]});t.after(m.close);
@@ -95,4 +95,62 @@ test("managed TLS mailbox enforces issued role expiry and irreversible revocatio
  consent=false;assert.equal((await probe(m.answer)).status,403);
  consent=true;assert.equal((await probe(m.answer)).status,403);
  assert.equal(m.stats().grants,2);
+});
+
+const {createIdentity,digest,randomNonce}=await import("../src/identity/identity.mjs");
+const networkId=await digest(new TextEncoder().encode("SR05 synthetic network"));
+async function pair(t,availability=[()=>true,()=>true]){
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]);
+ const boxes=await Promise.all(availability.map(probeAvailable=>createMailbox({origins:[],probeAvailable})));
+ t.after(async()=>{await Promise.all(boxes.map(m=>m.close()))});
+ const plan={networkId,offerPeer:a.peerId,answerPeer:b.peerId,round:randomNonce(),allow:()=>true};
+ const ar=boxes.map(m=>m.offer),br=boxes.map(m=>m.answer);
+ return {a,b,boxes,plan,ar,br,prepare:()=>Promise.all([prepareCoordinatedSelection(a,ar,plan),prepareCoordinatedSelection(b,br,plan)])};
+}
+test("coordinated preflight selects first jointly reachable route under asymmetric availability",async t=>{
+ const p=await pair(t,[role=>role==="offer",()=>true]);
+ const [a,b]=await p.prepare();
+ assert.deepEqual(JSON.parse(a.report).body.available,[true,true]);assert.deepEqual(JSON.parse(b.report).body.available,[false,true]);
+ for(const token of [...p.ar,...p.br].map(x=>x.token)){assert.ok(!a.report.includes(token));assert.ok(!b.report.includes(token))}
+ const [x,y]=await Promise.all([a.select(b.report),b.select(a.report)]);
+ assert.equal(x.index,1);assert.equal(y.index,1);assert.equal(x.mailbox.url,y.mailbox.url);
+ const offer={state:"new",async offer(){return "synthetic offer"},async accept(w){assert.equal(w,"synthetic answer");this.state="ready"},close(){this.closed=true}};
+ const answer={state:"new",async answer(w){assert.equal(w,"synthetic offer");this.state="ready";return "synthetic answer"},close(){this.closed=true}};
+ await Promise.all([offerViaMailbox(offer,x.mailbox,{allow:()=>true}),answerViaMailbox(answer,y.mailbox,{allow:()=>true})]);
+ assert.equal(p.boxes[0].stats().offerSent,false);assert.equal(p.boxes[0].stats().answerSent,false);
+ assert.equal(p.boxes[1].stats().answerTaken,true);
+ await assert.rejects(a.select(b.report),/consumed/);
+});
+test("coordinated preflight rejects tampering and consumes attempted selection",async t=>{
+ const p=await pair(t),[a,b]=await p.prepare(),x=JSON.parse(b.report);x.body.available[0]=false;
+ await assert.rejects(a.select(JSON.stringify(x)),/signature/);
+ await assert.rejects(a.select(b.report),/consumed/);
+});
+test("coordinated preflight rejects wrong round, plan and peer",async t=>{
+ const p=await pair(t);
+ for(const change of ["round","order","peer"]){
+  const a=await prepareCoordinatedSelection(p.a,p.ar,p.plan);
+  let b;
+  if(change==="round")b=await prepareCoordinatedSelection(p.b,p.br,{...p.plan,round:randomNonce()});
+  if(change==="order")b=await prepareCoordinatedSelection(p.b,[...p.br].reverse(),p.plan);
+  if(change==="peer"){const other=await createIdentity();b=await prepareCoordinatedSelection(other,p.br,{...p.plan,answerPeer:other.peerId})}
+  await assert.rejects(a.select(b.report),/mismatch/);
+ }
+});
+test("coordinated preflight rejects expired report and withdrawn local consent",async t=>{
+ const p=await pair(t);let now=Date.now(),consent=true;
+ const a=await prepareCoordinatedSelection(p.a,p.ar,{...p.plan,clock:()=>now,allow:()=>consent});
+ const b=await prepareCoordinatedSelection(p.b,p.br,{...p.plan,clock:()=>now});
+ now+=15000;await assert.rejects(a.select(b.report),/Expired/);
+ const c=await prepareCoordinatedSelection(p.a,p.ar,{...p.plan,clock:()=>now,allow:()=>consent});
+ const d=await prepareCoordinatedSelection(p.b,p.br,{...p.plan,clock:()=>now});
+ consent=false;await assert.rejects(c.select(d.report),/consent/);
+});
+test("coordinated preflight fails closed for no common route and authorization denial",async t=>{
+ const p=await pair(t,[role=>role==="offer",role=>role==="answer"]);const [a,b]=await p.prepare();
+ await assert.rejects(a.select(b.report),/No jointly reachable/);await assert.rejects(b.select(a.report),/No jointly reachable/);
+ const before=p.boxes[1].stats().requests;
+ await assert.rejects(prepareCoordinatedSelection(p.a,[{...p.ar[0],token:"x".repeat(43)},p.ar[1]],p.plan),/403/);
+ assert.equal(p.boxes[1].stats().requests,before);
+ await assert.rejects(prepareCoordinatedSelection(p.a,p.ar,{...p.plan,allow:()=>false}),/consent/);
 });
