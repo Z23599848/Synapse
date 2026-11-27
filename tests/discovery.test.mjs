@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
 import {signContact,verifyContact,ContactCache} from "../src/discovery/contacts.mjs";
-import {DiscoveryNode,DISCOVERY_RESOURCE_LIMITS} from "../src/discovery/node.mjs";
+import {DiscoveryNode,DISCOVERY_RESOURCE_LIMITS,DISCOVERY_RATE_LIMITS} from "../src/discovery/node.mjs";
 const now=Date.now();
 test("signature, expiry, unknown fields and tamper",async()=>{
  const a=await createIdentity(),w=await signContact(a,{seq:1,introduce:true,now});
@@ -145,4 +145,71 @@ test("local resource overrides can only tighten fixed limits",async()=>{
  }
  assert.ok(Object.isFrozen(DISCOVERY_RESOURCE_LIMITS));
  const n=new DiscoveryNode(i,{limits:{identities:1}});assert.ok(Object.isFrozen(n.resourceStats()));n.close();
+});
+
+async function rateNode(t,rate,limits={}){
+ const [local,...peers]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+ const node=new DiscoveryNode(local,{rate,limits});t.after(()=>node.close());
+ return {node,ids:peers.map(p=>p.peerId),attach(id){const l=budgetLink();node.attach(id,l);return l}};
+}
+test("rate burst and refill are bounded by monotonic time and retained across reconnects",async t=>{
+ let now=1000;
+ const {node,ids,attach}=await rateNode(t,{clock:()=>now,peerBurst:2,peerPerSecond:2,sharedBurst:4,sharedPerSecond:4});
+ const a=attach(ids[0]);await a.handler(budgetFrame());await a.handler(budgetFrame());
+ await assert.rejects(a.handler(budgetFrame()),/rate budget/);
+ node.detach(ids[0]);const b=attach(ids[0]);
+ await assert.rejects(b.handler(budgetFrame()),/rate budget/);
+ now+=499;await assert.rejects(b.handler(budgetFrame()),/rate budget/);
+ now++;await b.handler(budgetFrame());
+ assert.equal(node.resourceStats().frames,3);assert.deepEqual(node.rateStats(),{enabled:true,denied:3});
+});
+test("shared rate pool bounds multiple identities, refills without creating extra burst",async t=>{
+ let now=0;
+ const {node,ids,attach}=await rateNode(t,{clock:()=>now,peerBurst:2,sharedBurst:2,sharedPerSecond:1});
+ const [a,b,c]=ids.map(attach);
+ await a.handler(budgetFrame());await b.handler(budgetFrame());
+ await assert.rejects(c.handler(budgetFrame()),/rate budget/);
+ now=100000;await c.handler(budgetFrame());await a.handler(budgetFrame());
+ await assert.rejects(b.handler(budgetFrame()),/rate budget/);
+ assert.equal(node.resourceStats().frames,4);
+});
+test("invalid or regressing rate clock never replenishes consumed tokens",async t=>{
+ let now=1000;
+ const {node,ids,attach}=await rateNode(t,{clock:()=>now,peerBurst:1,peerPerSecond:1});
+ const a=attach(ids[0]);await a.handler(budgetFrame());
+ now=999;await assert.rejects(a.handler(budgetFrame()),/regressing/);
+ now=NaN;await assert.rejects(a.handler(budgetFrame()),/clock/);
+ now=1000;await assert.rejects(a.handler(budgetFrame()),/rate budget/);
+ now=2000;await a.handler(budgetFrame());assert.equal(node.resourceStats().frames,2);
+});
+test("rate budget counts malformed admitted frames but cannot override lifetime and byte caps",async t=>{
+ let now=0;
+ const {node,ids,attach}=await rateNode(t,{clock:()=>now,peerBurst:1,peerPerSecond:1},{peerFrames:2,peerBytes:6});
+ const a=attach(ids[0]);await assert.rejects(a.handler("bad"),SyntaxError);
+ await assert.rejects(a.handler("bad"),/rate budget/);
+ now=1000;await assert.rejects(a.handler("xxxx"),/byte budget/);
+ await assert.rejects(a.handler("bad"),SyntaxError);
+ now=2000;await assert.rejects(a.handler("x"),/lifetime budget/);
+ assert.deepEqual(node.resourceStats(),{identities:1,frames:2,bytes:6,inFlight:0});
+ assert.deepEqual(node.rateStats(),{enabled:true,denied:1});
+});
+test("rate denial neither reserves in-flight work nor replaces concurrency limits",async t=>{
+ let now=0;
+ const {node,ids,attach}=await rateNode(t,{clock:()=>now,peerBurst:2,sharedBurst:2},{totalInFlight:1});
+ const a=attach(ids[0]),b=attach(ids[1]);let finish;
+ node.dna={receive:()=>new Promise(resolve=>{finish=resolve}),close(){}};
+ const p=a.handler(budgetFrame("DNA_GET",{}));
+ await assert.rejects(b.handler(budgetFrame()),/concurrency budget/);
+ finish();await p;await b.handler(budgetFrame());
+ await assert.rejects(a.handler(budgetFrame()),/rate budget/);
+ assert.equal(node.resourceStats().inFlight,0);assert.equal(node.resourceStats().frames,2);
+});
+test("rate configuration is local, bounded, optional and reserved class needs admission",async()=>{
+ const i=await createIdentity(),p=await createIdentity();
+ for(const rate of [false,[],{peerBurst:0},{sharedBurst:17},{peerPerSecond:Infinity},{reservedPeers:[p.peerId]},{unknown:1},{clock:()=>-1}]){
+  assert.throws(()=>new DiscoveryNode(i,{rate}),/rate|admission/);
+ }
+ assert.ok(Object.isFrozen(DISCOVERY_RATE_LIMITS));
+ const n=new DiscoveryNode(i);assert.deepEqual(n.rateStats(),{enabled:false,denied:0});n.close();
+ const x=new DiscoveryNode(i,{rate:{}});assert.ok(Object.isFrozen(x.rateStats()));x.close();
 });

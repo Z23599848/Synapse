@@ -29,3 +29,4 @@ jobs:
       - run: node tests/browser/metadata-disclosure-smoke.mjs
       - run: node tests/browser/discovery-resource-smoke.mjs
       - run: node tests/browser/pinned-admission-smoke.mjs
+      - run: node tests/browser/discovery-rate-smoke.mjs
