@@ -58,7 +58,10 @@
       "issue_number": 5,
       "issue_url": "https://github.com/Z23599848/Synapse/issues/5",
       "verification_status": "not_verified",
-      "evidence": []
+      "evidence": [
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448334",
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448332"
+      ]
     },
     {
       "work_id": "NET-001",
@@ -91,7 +94,9 @@
         "https://github.com/Z23599848/Synapse/actions/runs/45964461232",
         "https://github.com/Z23599848/Synapse/actions/runs/45964685598",
         "https://github.com/Z23599848/Synapse/actions/runs/45964905190",
-        "https://github.com/Z23599848/Synapse/actions/runs/45964905311"
+        "https://github.com/Z23599848/Synapse/actions/runs/45964905311",
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448334",
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448332"
       ]
     },
     {
@@ -184,7 +189,9 @@
         "https://github.com/Z23599848/Synapse/actions/runs/45964461232",
         "https://github.com/Z23599848/Synapse/actions/runs/45964685598",
         "https://github.com/Z23599848/Synapse/actions/runs/45964905190",
-        "https://github.com/Z23599848/Synapse/actions/runs/45964905311"
+        "https://github.com/Z23599848/Synapse/actions/runs/45964905311",
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448334",
+        "https://github.com/Z23599848/Synapse/actions/runs/45965448332"
       ]
     },
     {

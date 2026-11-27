@@ -1,6 +1,6 @@
 // SR-03: local independent policy, never learn trust from signed route hints.
 import {check,validId} from "./contacts.mjs";
-import {verifyRoute} from "./routes.mjs";
+import {verifyRoute,PersistentRouteGuard} from "./routes.mjs";
 import {acquireCapability} from "./capability-client.mjs";
 
 function approvedIssuer(approve, context){
@@ -30,10 +30,14 @@ export async function resolveApprovedProvider(routeWire,{networkId,requester,tar
  throw Error("No independently approved HTTPS provider");
 }
 
-export async function acquireFromApprovedRoute(identity,routeWire,{networkId,target,role="offer",approve=()=>null,replay}={}){
+export async function acquireFromApprovedRoute(identity,routeWire,{networkId,target,role="offer",approve=()=>null,replay,ledger}={}){
+ if(ledger!==undefined){check(ledger instanceof PersistentRouteGuard,"Invalid persistent route guard");ledger.assertScope(networkId,identity.peerId);await ledger.assertCurrent(routeWire)}
  const selected=await resolveApprovedProvider(routeWire,{networkId,requester:identity.peerId,target,role,approve});
  const {owner,routeHash,issuer,endpoint,providerURL,expires}=selected;
  const context={networkId,requester:identity.peerId,target,role,owner,endpoint,routeHash};
  const allow=b=>Date.now()<expires&&b.networkId===networkId&&b.requester===identity.peerId&&b.target===target&&b.role===role&&b.routeHash===routeHash&&b.endpoint===endpoint&&b.issuer===issuer&&b.providerURL===providerURL&&approvedIssuer(approve,context)===issuer;
- return acquireCapability(identity,routeWire,{networkId,target,role,endpoint,issuer,providerURL,allow,replay});
+ if(ledger!==undefined)await ledger.assertCurrent(routeWire);
+ const result=await acquireCapability(identity,routeWire,{networkId,target,role,endpoint,issuer,providerURL,allow,replay});
+ if(ledger!==undefined){await ledger.assertCurrent(routeWire);check(Date.now()<expires&&approvedIssuer(approve,context)===issuer,"Capability authorization denied")}
+ return result;
 }

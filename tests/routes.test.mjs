@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createIdentity,digest} from "../src/identity/identity.mjs";
 import {DiscoveryNode} from "../src/discovery/node.mjs";
-import {signRoute,verifyRoute,RouteCache} from "../src/discovery/routes.mjs";
+import {signRoute,verifyRoute,RouteCache,openPersistentRoutes,PersistentRouteGuard} from "../src/discovery/routes.mjs";
 import {RouteDiscovery} from "../src/discovery/route-discovery.mjs";
 const now=Date.now(),networkId=await digest(new TextEncoder().encode("synthetic R8")),otherNet=await digest(new TextEncoder().encode("other R8"));
 const endpoints=["https://peer.example/mailbox","https://other.example/mailbox"];
@@ -41,4 +41,12 @@ test("cold start and bootstrap loss fail closed",async t=>{
  const [a,b]=(await Promise.all([createIdentity(),createIdentity()])).map(i=>new DiscoveryNode(i));const ra=new RouteDiscovery(a,networkId);new RouteDiscovery(b,networkId);t.after(()=>[a,b].forEach(n=>n.close()));
  assert.throws(()=>ra.query(b.identity.peerId),/bootstrap/);connect(a,b);assert.throws(()=>ra.query(b.identity.peerId,5),/budget/);
  a.detach(b.identity.peerId);assert.throws(()=>ra.query(b.identity.peerId),/bootstrap/);
+});
+
+test("persistent route guard requires explicit storage and cannot be fabricated",async()=>{
+ const local=await createIdentity();
+ await assert.rejects(openPersistentRoutes({networkId,principal:local.peerId,factory:null}),/unavailable/);
+ await assert.rejects(openPersistentRoutes({networkId,principal:"invalid",factory:null}));
+ assert.throws(()=>new PersistentRouteGuard(null,networkId,local.peerId),/openPersistentRoutes/);
+ assert.throws(()=>new RouteCache(networkId,{ledger:{observe:async()=>{}}}),/Invalid persistent route guard/);
 });
