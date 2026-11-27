@@ -50,4 +50,4 @@ SR-07b final 126/126, six workflows and dedicated four-tab resource experiment 4
 
 SR-07c candidate binds discovery admission to verified transport fingerprints and independent local policy. Local authorization occurs after signed signaling, so transport establishment costs remain outside this protection. No new central service or wire format. See ../experiments/P1-PINNED-ADMISSION.md.
 
-SR-07c final 131/131 and six workflows passed on 9a504cb; dedicated Chromium 45996512388 passed, merged #39. SR-07d optional rate and disjoint class reservations implemented as candidate; preserves hard lifetime limits, pending CI and production review. See ../experiments/P1-FAIRNESS-REVIEW.md.
+SR-07c final 131/131 and six workflows passed on 9a504cb; dedicated Chromium 45996512388 passed, merged #39. SR-07d optional rate and disjoint class reservations implemented as candidate; preserves hard lifetime limits; initial 138/138 and six workflows passed, dedicated Chromium and production review pending. P1-09a nonextractable same-origin key persistence proposed in ../experiments/P1-IDENTITY-PERSISTENCE-DESIGN.md, not implemented. See ../experiments/P1-FAIRNESS-REVIEW.md.
