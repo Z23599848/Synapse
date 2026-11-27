@@ -92,6 +92,28 @@ try{
   assert.equal(await read(b,"outgoing","value"),"");
   await click(a,"close");await click(b,"close");
   console.log(JSON.stringify({case:"C1",browser:info.Browser,physicalHosts:1,tabs:2,hostOnly:true,authenticatedChannel:true,tamperRejected:true,stats:result},null,2));
+  // C8: use the transport module directly, because the UI is intentionally single-session.
+  // Each tab owns one identity and two independent PeerLab connections.
+  const C=await tab(url),c=C.sessionId;
+  const init=async s=>evaluate(s,`(async()=>{const {createIdentity}=await import('/src/identity/identity.mjs');const {PeerLab}=await import('/src/transport/session.mjs');const identity=await createIdentity();globalThis.meshLab={identity,PeerLab,links:Object.create(null)};return identity.peerId})()`);
+  const ids=await Promise.all([a,b,c].map(init));assert.equal(new Set(ids).size,3);
+  async function edge(left,right,li,ri){
+    const offer=await evaluate(left,`(async()=>{const m=globalThis.meshLab;const id=${JSON.stringify(ri)};m.links[id]=new m.PeerLab(m.identity,id);return m.links[id].offer()})()`);
+    const answer=await evaluate(right,`(async()=>{const m=globalThis.meshLab;const id=${JSON.stringify(li)};m.links[id]=new m.PeerLab(m.identity,id);return m.links[id].answer(${JSON.stringify(offer)})})()`);
+    await evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].accept(${JSON.stringify(answer)})`);
+    await until(async()=>await evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].state==='ready'`)&&await evaluate(right,`globalThis.meshLab.links[${JSON.stringify(li)}].state==='ready'`),"mesh edge ready",40000);
+  }
+  const ping=async(s,id)=>evaluate(s,`globalThis.meshLab.links[${JSON.stringify(id)}].ping()`);
+  await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);await edge(a,c,ids[0],ids[2]);
+  const edges={AB:await ping(a,ids[1]),BC:await ping(b,ids[2]),AC:await ping(a,ids[2])};
+  assert.ok(Object.values(edges).every(n=>Number.isFinite(n)&&n>=0));
+  await cmd("Target.closeTarget",{targetId:B.targetId});
+  // Surviving direct edge is independent; no claim of automatic rerouting.
+  const survivingRTT=await ping(a,ids[2]);assert.ok(Number.isFinite(survivingRTT)&&survivingRTT>=0);
+  await until(async()=>await evaluate(a,`globalThis.meshLab.links[${JSON.stringify(ids[1])}].closed`)&&await evaluate(c,`globalThis.meshLab.links[${JSON.stringify(ids[1])}].closed`),"closed B links detected",45000);
+  for(const s of [a,c])await evaluate(s,"Object.values(globalThis.meshLab.links).forEach(x=>x.close());true");
+  console.log(JSON.stringify({case:"C8",browser:info.Browser,physicalHosts:1,tabs:3,hostOnly:true,authenticatedEdges:3,initialRTTms:edges,closedNode:"B",closedLinksDetected:true,survivingACRTTms:survivingRTT,automaticRouting:false},null,2));
+
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{
   ws?.close();for(const p of pending.values())clearTimeout(p.timer);
