@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/discovery/routes.mjs","/src/discovery/route-discovery.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -126,6 +126,9 @@ try{
   for(const s of [a,b,c])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;m.discovery=new DiscoveryNode(m.identity);for(const [id,link] of Object.entries(m.links))m.discovery.attach(id,link.protocol);return true})()`);
   // Preload the introduction module on every tab before deliberately stopping the origin.
   for(const s of [a,b,c])await evaluate(s,"Promise.all([import('/src/discovery/introductions.mjs'),import('/src/dna/manifest.mjs'),import('/src/dna/replica.mjs')]).then(()=>true)");
+  // R8: each browser holds the same independently supplied synthetic network pin.
+  const routeNetwork=await evaluate(b,`(async()=>{const {digest}=await import('/src/identity/identity.mjs');return digest(new TextEncoder().encode('synthetic R8 browser network'))})()`);
+  for(const s of [a,b,c])await evaluate(s,`(async()=>{const {RouteDiscovery}=await import('/src/discovery/route-discovery.mjs');const m=globalThis.meshLab;m.routes=new RouteDiscovery(m.discovery,${JSON.stringify(routeNetwork)});return true})()`);
   // GOV-001 G1/G2: shut down the only application HTTP origin after code is loaded.
   // The DevTools harness remains a local test controller, not a signaling service.
   server.closeAllConnections();
@@ -140,6 +143,18 @@ try{
   await until(()=>evaluate(b,`!!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B learns consented C record");
   const discovered=await evaluate(a,`globalThis.meshLab.discovery.query(${JSON.stringify(ids[1])})`);
   assert.deepEqual(discovered,[ids[2]]);
+  // R8: A knows only its authenticated neighbor B; discover C's signed inert hints over WebRTC.
+  const routeHints=['https://peer.example/mailbox','https://alternate.example/mailbox'];
+  assert.equal(await evaluate(a,`globalThis.meshLab.routes.cache.get(${JSON.stringify(ids[2])})===null`),true);
+  await evaluate(c,`globalThis.meshLab.routes.advertise(${JSON.stringify(routeHints)},{allow:()=>true})`);
+  await until(()=>evaluate(b,`!!globalThis.meshLab.routes.cache.get(${JSON.stringify(ids[2])})`),'B receives signed route');
+  const found=await evaluate(a,`globalThis.meshLab.routes.query(${JSON.stringify(ids[1])})`);
+  assert.deepEqual(found,[{peerId:ids[2],endpoints:routeHints,trusted:false}]);
+  assert.equal(await evaluate(a,`globalThis.meshLab.discovery.links.has(${JSON.stringify(ids[2])})`),false);
+  await evaluate(c,'globalThis.meshLab.routes.advertise([])');
+  await until(()=>evaluate(b,`!globalThis.meshLab.routes.cache.get(${JSON.stringify(ids[2])})`),'B processes signed route withdrawal');
+  assert.deepEqual(await evaluate(a,`globalThis.meshLab.routes.query(${JSON.stringify(ids[1])})`),[]);
+  console.log(JSON.stringify({case:'R8-browser-route-discovery',physicalHosts:1,tabs:3,originStopped:true,authenticatedNeighbor:true,unknownPeerDiscovered:true,publicHints:found[0].endpoints.length,trusted:false,directLinkBeforeDiscovery:false,withdrawalStopsForwarding:true,endpointProbed:false}));
   // D2: approved endpoints exchange signed SDP through B, not through CDP.
   for(const [s,i] of [[a,0],[b,1],[c,2]])await evaluate(s,`(async()=>{const {Introductions}=await import('/src/discovery/introductions.mjs');const m=globalThis.meshLab;const allowed=${JSON.stringify(i===2?ids[0]:null)};m.intro=new Introductions(m.discovery,{allowInbound:(source,via)=>source===allowed&&via===${JSON.stringify(ids[1])}});return true})()`);
   await evaluate(a,`(()=>{const m=globalThis.meshLab;m.introResult="pending";m.intro.connect(${JSON.stringify(ids[1])},${JSON.stringify(ids[2])}).then(peer=>{m.links[${JSON.stringify(ids[2])}]=peer;m.introResult="accepted"},()=>{m.introResult="failed"});return true})()`);
