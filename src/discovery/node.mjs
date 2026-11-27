@@ -1,4 +1,5 @@
 // Explicitly consented, one-hop discovery over already authenticated LabChannel.
+import {authenticatedPeerBinding} from "../transport/session.mjs";
 import {randomNonce,decode64} from "../identity/identity.mjs";
 import {ContactCache,CONTACT_LIMITS,signContact,verifyContact,exact,check,validId} from "./contacts.mjs";
 const enc=new TextEncoder();
@@ -21,8 +22,8 @@ function parse(wire){
   decode64(x.id,16);return x;
 }
 export class DiscoveryNode{
-  #history=new Map();#totals={frames:0,bytes:0,inFlight:0};#limits;
-  constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false,limits={}}={}){this.#limits=resourceLimits(limits);check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
+  #history=new Map();#totals={frames:0,bytes:0,inFlight:0};#limits;#restrictedAdmission;#allowAdmission;
+  constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false,limits={},restrictedAdmission=false,allowAdmission=()=>false}={}){check(typeof restrictedAdmission==="boolean"&&typeof allowAdmission==="function","Invalid admission policy");this.#restrictedAdmission=restrictedAdmission;this.#allowAdmission=allowAdmission;this.#limits=resourceLimits(limits);check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
   canDisclose(kind,subject,recipient){
     if(!this.restrictedDisclosure)return true;
     try{
@@ -30,6 +31,34 @@ export class DiscoveryNode{
       if(decision&&typeof decision.then==="function")Promise.resolve(decision).catch(()=>{});
       return decision===true;
     }catch{return false}
+  }
+  #admitted(peerId,link){
+    if(!this.#restrictedAdmission)return true;
+    const binding=authenticatedPeerBinding(link);
+    if(!binding||binding.local!==this.identity.peerId||binding.peerId!==peerId)return false;
+    try{
+      const decision=this.#allowAdmission(Object.freeze({local:binding.local,peerId}));
+      if(decision&&typeof decision.then==="function")Promise.resolve(decision).catch(()=>{});
+      return decision===true;
+    }catch{return false}
+  }
+  #deny(peerId,state){
+    if(this.links.get(peerId)!==state)return;
+    this.detach(peerId);
+    state.link.close("Discovery admission denied");
+  }
+  eligible(peerId,state){
+    if(this.closed||this.links.get(peerId)!==state||!state?.link.ready||state.link.closed)return false;
+    if(this.#admitted(peerId,state.link))return true;
+    this.#deny(peerId,state);return false;
+  }
+  enforceAdmission(){
+    let removed=0;
+    if(!this.#restrictedAdmission)return removed;
+    for(const [id,s] of this.links){
+      if(!this.#admitted(id,s.link)){this.#deny(id,s);removed++}
+    }
+    return removed;
   }
   resourceStats(){return Object.freeze({identities:this.#history.size,frames:this.#totals.frames,bytes:this.#totals.bytes,inFlight:this.#totals.inFlight})}
   #available(h){
@@ -50,10 +79,11 @@ export class DiscoveryNode{
   }
   attach(peerId,link){
     validId(peerId);check(!this.closed&&peerId!==this.identity.peerId&&link?.ready&&!link.closed&&!this.links.has(peerId)&&this.links.size<32,"Invalid discovery link");
+    check(this.#admitted(peerId,link),"Discovery admission denied or unauthenticated binding");
     const prior=this.#history.get(peerId);
     this.#available(prior);
     check(prior||this.#history.size<this.#limits.identities,"Discovery identity history full");
-    const state={link,seen:new Set(),pending:new Map(),record:null,contactDisclosed:false,routeDisclosed:false};
+    const state={peerId,link,seen:new Set(),pending:new Map(),record:null,contactDisclosed:false,routeDisclosed:false};
     if(!prior)this.#history.set(peerId,{frames:0,bytes:0,inFlight:0});
     this.links.set(peerId,state);
     try{link.setDiscoveryHandler(wire=>{
@@ -61,15 +91,15 @@ export class DiscoveryNode{
       return this.receive(peerId,wire);
     })}catch(e){this.links.delete(peerId);if(!prior)this.#history.delete(peerId);throw e}
   }
-  live(id){const s=this.links.get(id);check(!this.closed&&s&&s.link.ready&&!s.link.closed,"No live authenticated bootstrap");return s}
-  send(state,type,id,body){state.link.sendDiscovery(JSON.stringify({v:0,type,id,body}))}
+  live(id){const s=this.links.get(id);check(!this.closed&&s&&s.link.ready&&!s.link.closed,"No live authenticated bootstrap");check(this.eligible(id,s),"Discovery admission denied");return s}
+  send(state,type,id,body){check(this.eligible(state.peerId,state),"Discovery admission denied or stale link");state.link.sendDiscovery(JSON.stringify({v:0,type,id,body}))}
   async advertise(consent,now=Date.now()){
     check(!this.closed&&typeof consent==="boolean","Explicit consent required");
     const seq=++this.seq,wire=await signContact(this.identity,{seq,introduce:consent,now});
     if(this.closed||seq!==this.seq)return;
     this.advertisement=consent?wire:null;
     for(const [id,s] of this.links){
-      if(!s.link.ready||s.link.closed)continue;
+      if(!this.eligible(id,s))continue;
       if(consent?!this.canDisclose("contact",this.identity.peerId,id):this.restrictedDisclosure&&!s.contactDisclosed)continue;
       this.send(s,"ADVERTISE",randomNonce(),{record:wire});s.contactDisclosed=consent;
     }
@@ -109,7 +139,7 @@ export class DiscoveryNode{
     check(x.type==="NEIGHBOR_QUERY"&&exact(x.body,["limit"])&&Number.isInteger(x.body.limit)&&x.body.limit>=1&&x.body.limit<=CONTACT_LIMITS.response,"Invalid query");
     const records=[];
     for(const [id,other] of this.links){
-      if(id===peerId||!other.link.ready||other.link.closed||other.record!==id)continue;
+      if(id===peerId||!this.eligible(id,other)||other.record!==id)continue;
       const rec=this.cache.get(id);if(!rec||!this.canDisclose("contact",id,peerId))continue;
       const candidate=[...records,rec.wire];
       if(enc.encode(JSON.stringify({v:0,type:"NEIGHBOR_RESPONSE",id:x.id,body:{records:candidate}})).length>3000)break;

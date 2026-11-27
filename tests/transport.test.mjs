@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {LabChannel,parseFrame,LIMITS,PeerLab} from "../src/transport/session.mjs";
+import {LabChannel,parseFrame,LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
+import {DiscoveryNode} from "../src/discovery/node.mjs";
 import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
 class Channel extends EventTarget{
   readyState="connecting";bufferedAmount=0;sent=[];label="synapse-p1";ordered=true;maxRetransmits=null;maxPacketLifeTime=null;
@@ -92,4 +93,66 @@ test("responder receiving HELLO before open waits for usable channel",async t=>{
   a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"HELLO",session,seq:1,nonce:randomNonce()})}));
   assert.equal(a.sent.length,0);assert.equal(x.ready,false);assert.throws(()=>x.ping());
   a.open();assert.ok(x.ready);assert.equal(a.sent.length,1);
+});
+
+async function signedChannelPair(t,a,b){
+ const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC()}),y=new PeerLab(b,a.peerId,{pcFactory:()=>new PC()});
+ t.after(()=>{x.close();y.close()});
+ const offer=await x.offer(),answer=await y.answer(offer);await x.accept(answer);
+ const remote=new Channel(),event=new Event("datachannel");Object.defineProperty(event,"channel",{value:remote});
+ y.pc.dispatchEvent(event);
+ x.channel.other=remote;remote.other=x.channel;
+ assert.equal(authenticatedPeerBinding(x.protocol),null);
+ remote.open();x.channel.open();await tick();
+ assert.ok(x.protocol.ready&&y.protocol.ready);
+ return {x,y};
+}
+test("restricted admission binds verified signaling identities, not caller labels",async t=>{
+ const [a,b,c]=await Promise.all(Array.from({length:3},()=>createIdentity())),{x,y}=await signedChannelPair(t,a,b);
+ assert.deepEqual(authenticatedPeerBinding(x.protocol),{local:a.peerId,peerId:b.peerId});
+ assert.ok(Object.isFrozen(authenticatedPeerBinding(x.protocol)));
+ const node=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:()=>true});t.after(()=>node.close());
+ assert.throws(()=>node.attach(c.peerId,x.protocol),/admission/);
+ assert.throws(()=>node.attach(b.peerId,y.protocol),/admission/);
+ assert.throws(()=>node.attach(b.peerId,{ready:true,closed:false,setDiscoveryHandler(){}}),/admission/);
+ assert.equal(node.resourceStats().identities,0);
+ node.attach(b.peerId,x.protocol);assert.equal(node.resourceStats().identities,1);
+ x.close();assert.equal(authenticatedPeerBinding(x.protocol),null);
+});
+test("restricted admission default deny and nonliteral policy decisions do not allocate",async t=>{
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]),{x}=await signedChannelPair(t,a,b);
+ for(const policy of [undefined,()=>false,()=>1,()=>Promise.resolve(true),async()=>{throw Error("failed")},()=>{throw Error("failed")}]){
+  const n=new DiscoveryNode(a,{restrictedAdmission:true,...(policy?{allowAdmission:policy}:{})});
+  assert.throws(()=>n.attach(b.peerId,x.protocol),/admission/);
+  assert.deepEqual(n.resourceStats(),{identities:0,frames:0,bytes:0,inFlight:0});
+  n.close();
+ }
+ assert.throws(()=>new DiscoveryNode(a,{restrictedAdmission:1}),/admission policy/);
+});
+test("restricted admission revocation blocks future inbound work and retains quotas",async t=>{
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]),{x,y}=await signedChannelPair(t,a,b);
+ let allowed=true;const n=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:p=>allowed&&p.local===a.peerId&&p.peerId===b.peerId});t.after(()=>n.close());
+ n.attach(b.peerId,x.protocol);
+ y.protocol.setDiscoveryHandler(()=>{});
+ const send=()=>y.protocol.sendDiscovery(JSON.stringify({v:0,type:"NEIGHBOR_QUERY",id:randomNonce(),body:{limit:1}}));
+ send();await tick();await x.protocol.discoveryQueue;
+ assert.equal(n.resourceStats().frames,1);allowed=false;send();await tick();await x.protocol.discoveryQueue;
+ assert.equal(x.protocol.closed,true);assert.equal(n.links.size,0);assert.equal(n.resourceStats().frames,1);assert.equal(n.resourceStats().identities,1);
+});
+test("restricted admission explicit sweep and stale state reject outbound discovery",async t=>{
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]),{x}=await signedChannelPair(t,a,b);
+ let allowed=true;const n=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:()=>allowed});t.after(()=>n.close());
+ n.attach(b.peerId,x.protocol);const state=n.live(b.peerId);
+ allowed=false;assert.equal(n.enforceAdmission(),1);assert.equal(n.enforceAdmission(),0);assert.ok(x.protocol.closed);
+ assert.throws(()=>n.send(state,"NEIGHBOR_QUERY",randomNonce(),{limit:1}),/stale link/);
+ assert.equal(n.resourceStats().identities,1);
+});
+test("restricted admission skips revoked links in positive contact broadcast",async t=>{
+ const [a,b,c]=await Promise.all(Array.from({length:3},()=>createIdentity()));
+ const {x,y}=await signedChannelPair(t,a,b),{x:u,y:v}=await signedChannelPair(t,a,c);
+ const pins=new Set([b.peerId,c.peerId]);const n=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:p=>pins.has(p.peerId)});t.after(()=>n.close());
+ n.attach(b.peerId,x.protocol);n.attach(c.peerId,u.protocol);let received=0;
+ y.protocol.setDiscoveryHandler(()=>{throw Error("revoked recipient")});v.protocol.setDiscoveryHandler(()=>{received++});
+ pins.delete(b.peerId);await n.advertise(true);await tick();await v.protocol.discoveryQueue;
+ assert.ok(x.protocol.closed);assert.equal(n.links.has(b.peerId),false);assert.equal(received,1);assert.equal(y.protocol.discoveryReceived,0);
 });

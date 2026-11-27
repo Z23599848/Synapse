@@ -31,3 +31,7 @@ SR-06a lab verified and merged #36. SR-07a proposes optional restricted disclosu
 SR-07a verified and merged #37 (76a9bea), dedicated Chromium 45985353042. SR-07b proposes cumulative local discovery budgets to bound resource multiplication across reconnects and admitted identities; no eviction or automatic reset within node lifetime. Alternatives such as rate windows and fairness/admission scoring require separate evaluation; lifetime caps can cause denial of service and do not prove identity. No production approval. See ../experiments/P1-DISCOVERY-RESOURCE-BUDGET.md.
 
 SR-07b initial unit evidence 126/126 (45985875699) and six workflows passed; dedicated browser pending. Admission alternatives reviewed in ../security/P1-ADMISSION-REVIEW.md; pinned local admission proposed as next bounded experiment, not an approved production policy.
+
+SR-07b lab verified and merged #38 (e180fe4). SR-07c candidate uses verified-channel provenance and independent local pinned admission; opt-in default-deny, no central service or wire change. Pre-handshake protection, rate/fairness policy and production onboarding remain open. See ../experiments/P1-PINNED-ADMISSION.md.
+
+SR-07c initial 131/131 and six workflows passed (45990677769); dedicated browser pending. SR-07d fairness alternatives and acceptance proposed in ../experiments/P1-FAIRNESS-REVIEW.md; no production threshold or implementation approved.
