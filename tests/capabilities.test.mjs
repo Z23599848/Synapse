@@ -76,3 +76,10 @@ test("capability expiration during asynchronous signing or verification is rejec
  await assert.rejects(redeem(g,w,{now:undefined,clock:advancing()}),/Expired/);
  let checks=0;await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,now,allow:()=>++checks===1}),/denied/);
 });
+
+test("live default clock works without deterministic timestamp overrides",async()=>{
+ const liveRoute=await signRoute(b,{networkId,seq:1,endpoints:[endpoint]});
+ const w=await createCapabilityRequest(a,liveRoute,{networkId,target:b.peerId,endpoint,allow});
+ const g=await issueCapability(provider,w,liveRoute,{allow,mint:()=>token,replay:capabilityReplay()});
+ assert.deepEqual(await redeemCapability(g,w,liveRoute,{issuer:provider.peerId,requester:a.peerId,allow,replay:capabilityReplay()}),{url:endpoint,token});
+});
