@@ -221,3 +221,18 @@ test("retry requires consent, distinct routes and authorized control exchange",a
  await assert.rejects(runCoordinatedRetry(p.a,[p.ar[0],p.ar[0]],opts),/distinct/);
  assert.ok(p.boxes.every(m=>m.stats().requests===0));
 });
+
+test("retry outcome expiry during control exchange stops both peers",async t=>{
+ let now=Date.now();
+ const p=await retryPair(t,{mutate:(w,_side,attempt)=>{if(attempt===0)now+=15000;return w}});
+ const result=await p.run({clock:()=>now});
+ assert.ok(result.every(x=>x.status==="rejected"&&/Expired/.test(x.reason.message)));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+});
+test("missing control response times out, aborts exchange and never retries",async t=>{
+ const p=await retryPair(t);const signals=[];
+ const result=await p.run({exchange:(_wire,{signal})=>{signals.push(signal);return new Promise(()=>{})}});
+ assert.ok(result.every(x=>x.status==="rejected"&&/control exchange timeout/.test(x.reason.message)));
+ assert.equal(signals.length,2);assert.ok(signals.every(s=>s.aborted));
+ assert.ok(p.peers.every(xs=>xs.length===1&&xs[0].closed));assert.equal(p.boxes[1].stats().requests,0);
+});
