@@ -156,3 +156,21 @@ test("restricted admission skips revoked links in positive contact broadcast",as
  pins.delete(b.peerId);await n.advertise(true);await tick();await v.protocol.discoveryQueue;
  assert.ok(x.protocol.closed);assert.equal(n.links.has(b.peerId),false);assert.equal(received,1);assert.equal(y.protocol.discoveryReceived,0);
 });
+
+test("reserved rate class isolates independently pinned peers and preserves admission",async t=>{
+ const [a,b,c,d]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+ const {x,y}=await signedChannelPair(t,a,b),{x:u,y:v}=await signedChannelPair(t,a,c),{x:w,y:z}=await signedChannelPair(t,a,d);
+ const approved=new Set([b.peerId,c.peerId]);const reserved=[c.peerId,d.peerId];let now=0;
+ const n=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:p=>approved.has(p.peerId),rate:{clock:()=>now,peerBurst:2,sharedBurst:1,reservedBurst:1,reservedPeers:reserved}});t.after(()=>n.close());
+ reserved.push(b.peerId); // later caller mutation must not change class membership
+ n.attach(b.peerId,x.protocol);n.attach(c.peerId,u.protocol);assert.throws(()=>n.attach(d.peerId,w.protocol),/admission/);
+ y.protocol.setDiscoveryHandler(()=>{});v.protocol.setDiscoveryHandler(()=>{});
+ const frame=()=>JSON.stringify({v:0,type:"NEIGHBOR_QUERY",id:randomNonce(),body:{limit:1}});
+ await n.receive(b.peerId,frame());await assert.rejects(n.receive(b.peerId,frame()),/rate budget/);
+ await n.receive(c.peerId,frame());await assert.rejects(n.receive(c.peerId,frame()),/rate budget/);
+ assert.equal(n.resourceStats().frames,2);assert.equal(n.resourceStats().identities,2);
+ approved.delete(c.peerId);now=1000;
+ await assert.rejects(n.receive(c.peerId,frame()),/admission/);assert.ok(u.protocol.closed);
+ assert.equal(n.rateStats().denied,2);
+ await n.receive(b.peerId,frame());assert.equal(n.resourceStats().frames,3);
+});
