@@ -1,6 +1,6 @@
 // P1 lab: automatic signaling over a separately trusted, one-shot mailbox.
-import {SIGNAL_MAX_BYTES} from "../identity/identity.mjs";
-import {check,exact} from "./contacts.mjs";
+import {SIGNAL_MAX_BYTES,digest,encode64,decode64} from "../identity/identity.mjs";
+import {check,exact,validId} from "./contacts.mjs";
 const enc=new TextEncoder();
 export const MAILBOX_LIMITS=Object.freeze({timeoutMs:60000,pollMs:150,wireBytes:SIGNAL_MAX_BYTES});
 function config(value){
@@ -69,4 +69,58 @@ export async function selectMailbox(routes,{allow=()=>false}={}){
   throw Error("Mailbox probe rejected ("+res.status+")");
  }
  throw Error("No reachable trusted mailbox");
+}
+
+// SR-05a: bilateral preflight. Exchange signed reports through a separately
+// authorized control path; never send mailbox tokens or SDP through that path.
+const reportFields=["v","plan","round","sender","recipient","available","issued","expires"];
+const reportAlg={name:"ECDSA",hash:"SHA-256"};
+export const COORDINATED_LIMITS=Object.freeze({ttl:15000,wire:2048});
+const reportBytes=b=>enc.encode(JSON.stringify(["synapse/p1/route-preflight/v1",...reportFields.map(k=>b[k])]));
+function reportTime(b,now){
+ check(Number.isSafeInteger(now)&&Number.isSafeInteger(b.issued)&&Number.isSafeInteger(b.expires)&&b.issued<=now+5000&&b.expires>now&&b.expires>b.issued&&b.expires-b.issued<=COORDINATED_LIMITS.ttl,"Expired or invalid preflight report");
+}
+async function probeAvailability(c,allow){
+ check(allow()===true,"Rendezvous consent required");
+ let res;
+ try{res=await fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action:"probe",wire:""}),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(ROUTE_LIMITS.probeMs)})}
+ catch{check(allow()===true,"Rendezvous consent required");return false}
+ check(allow()===true,"Rendezvous consent required");
+ if(res.status===204)return true;
+ await res.body?.cancel().catch(()=>{});
+ if(res.status===410||res.status===503)return false;
+ throw Error("Mailbox probe rejected ("+res.status+")");
+}
+export async function prepareCoordinatedSelection(identity,routes,{networkId,offerPeer,answerPeer,round,allow=()=>false,clock=Date.now}={}){
+ for(const id of [networkId,offerPeer,answerPeer,identity.peerId])validId(id);
+ decode64(round,16);check(offerPeer!==answerPeer&&[offerPeer,answerPeer].includes(identity.peerId),"Invalid preflight participants");
+ check(typeof allow==="function"&&allow()===true&&typeof clock==="function","Rendezvous consent required");
+ check(Array.isArray(routes)&&routes.length>=1&&routes.length<=ROUTE_LIMITS.routes,"Mailbox route budget");
+ const candidates=routes.map(config);check(new Set(candidates.map(c=>c.url)).size===candidates.length,"Duplicate mailbox route");
+ const peer=identity.peerId===offerPeer?answerPeer:offerPeer;
+ const plan=await digest(enc.encode(JSON.stringify(["synapse/p1/route-plan/v1",networkId,offerPeer,answerPeer,round,candidates.map(c=>c.url)])));
+ const available=[];
+ for(const c of candidates)available.push(await probeAvailability(c,allow));
+ const issued=clock(),body={v:1,plan,round,sender:identity.peerId,recipient:peer,available,issued,expires:issued+COORDINATED_LIMITS.ttl};
+ reportTime(body,issued);check(allow()===true,"Rendezvous consent required");
+ const report=JSON.stringify({body,spki:identity.spki,signature:encode64(await crypto.subtle.sign(reportAlg,identity.privateKey,reportBytes(body)))});
+ check(enc.encode(report).length<=COORDINATED_LIMITS.wire,"Preflight report cap");reportTime(body,clock());check(allow()===true,"Rendezvous consent required");
+ let used=false;
+ return Object.freeze({report,async select(remote){
+  check(!used,"Preflight selection already consumed");used=true;
+  check(allow()===true,"Rendezvous consent required");reportTime(body,clock());
+  check(typeof remote==="string"&&remote.length<=COORDINATED_LIMITS.wire&&enc.encode(remote).length<=COORDINATED_LIMITS.wire,"Preflight report cap");
+  const x=JSON.parse(remote);check(exact(x,["body","spki","signature"])&&exact(x.body,reportFields),"Invalid preflight report");
+  const b=x.body;
+  check(b.v===1&&b.plan===plan&&b.round===round&&b.sender===peer&&b.recipient===identity.peerId,"Preflight plan or peer mismatch");
+  check(Array.isArray(b.available)&&b.available.length===candidates.length&&b.available.every(v=>typeof v==="boolean"),"Invalid preflight availability");
+  reportTime(b,clock());
+  const spki=decode64(x.spki,91);check(await digest(spki)===peer,"Preflight key mismatch");
+  const key=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+  check(await crypto.subtle.verify(reportAlg,key,decode64(x.signature,64),reportBytes(b)),"Invalid preflight signature");
+  reportTime(body,clock());reportTime(b,clock());check(allow()===true,"Rendezvous consent required");
+  const index=available.findIndex((v,i)=>v&&b.available[i]);
+  check(index>=0,"No jointly reachable trusted mailbox");
+  return {mailbox:{...candidates[index]},index};
+ }});
 }
