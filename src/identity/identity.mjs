@@ -92,3 +92,72 @@ export async function verifySignal(wire, expected, guard, now=Date.now()) {
   guard.consume(b.senderPeerId,b.nonce,date(b.expiresAtUtc),now);
   return Object.freeze({body:Object.freeze({...b}),digest:await digest(bytes)});
 }
+
+// SR-04a: origin-local capability replay reservations. No private keys or tokens stored.
+const REPLAY_DB="synapse-lab-capability-replay-v1",REPLAY_STORE="scopes",REPLAY_LIMIT=64;
+function replayScope(networkId,principal,purpose){
+ decode64(networkId,32);decode64(principal,32);
+ if(!["issuer","redeemer"].includes(purpose))throw Error("Invalid replay purpose");
+ return JSON.stringify([networkId,principal,purpose]);
+}
+function replayState(state){
+ if(!state||state.v!==1||!Number.isSafeInteger(state.high)||state.high<0||!Array.isArray(state.entries)||state.entries.length>REPLAY_LIMIT)throw Error("Invalid or missing persistent replay state");
+ const seen=new Set();
+ for(const row of state.entries){
+  if(!Array.isArray(row)||row.length!==3)throw Error("Invalid replay entry");
+  decode64(row[0],32);decode64(row[1],16);
+  if(!Number.isSafeInteger(row[2])||row[2]<=state.high||row[2]>state.high+20000)throw Error("Invalid replay expiry");
+  const k=row[0]+":"+row[1];if(seen.has(k))throw Error("Duplicate replay entry");seen.add(k);
+ }
+ return state;
+}
+function replayTransaction(db,key,update){
+ return new Promise((resolve,reject)=>{
+  let tx,failure,result;
+  try{tx=db.transaction(REPLAY_STORE,"readwrite",{durability:"strict"});}catch(e){reject(e);return}
+  tx.oncomplete=()=>resolve(result);
+  tx.onabort=()=>reject(failure??tx.error??Error("Replay storage aborted"));
+  tx.onerror=()=>{failure??=tx.error??Error("Replay storage error")};
+  const store=tx.objectStore(REPLAY_STORE),request=store.get(key);
+  request.onsuccess=()=>{try{const next=update(request.result);if(next!==undefined)store.put(next,key);result=true}catch(e){failure=e;tx.abort()}};
+ });
+}
+const replayConstruction=Symbol("persistent replay construction");
+export class PersistentReplayGuard{
+ #db;#scope;#closed=false;
+ constructor(db,scope,secret){if(secret!==replayConstruction)throw Error("Use openPersistentReplay");this.#db=db;this.#scope=scope}
+ assertScope(networkId,principal,purpose){if(this.#closed||this.#scope!==replayScope(networkId,principal,purpose))throw Error("Persistent replay scope mismatch or closed")}
+ async consume(sender,nonce,expires,now){
+  if(this.#closed)throw Error("Persistent replay closed");
+  decode64(sender,32);decode64(nonce,16);
+  if(!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(expires)||expires<=now||expires>now+20000)throw Error("Invalid replay lifetime");
+  await replayTransaction(this.#db,this.#scope,raw=>{
+   const state=replayState(raw);
+   if(now<state.high)throw Error("Replay clock rollback");
+   const entries=state.entries.filter(row=>row[2]>now);
+   if(entries.some(row=>row[0]===sender&&row[1]===nonce))throw Error("Replay");
+   if(entries.length>=REPLAY_LIMIT)throw Error("Replay store full");
+   entries.push([sender,nonce,expires]);return {v:1,high:now,entries};
+  });
+ }
+ close(){this.#closed=true;this.#db.close()}
+}
+export async function openPersistentReplay({networkId,principal,purpose,provision=false,factory=globalThis.indexedDB}={}){
+ const scope=replayScope(networkId,principal,purpose);
+ if(!factory||typeof provision!=="boolean")throw Error("Persistent replay storage unavailable");
+ const db=await new Promise((resolve,reject)=>{
+  const req=factory.open(REPLAY_DB,1);let blocked=false;
+  req.onupgradeneeded=()=>{if(!provision){req.transaction.abort();return}req.result.createObjectStore(REPLAY_STORE)};
+  req.onerror=()=>reject(req.error??Error("Persistent replay open failed"));
+  req.onblocked=()=>{blocked=true;reject(Error("Persistent replay storage blocked"))};
+  req.onsuccess=()=>{if(blocked){req.result.close();return}resolve(req.result)};
+ });
+ db.onversionchange=()=>db.close();
+ try{
+  await replayTransaction(db,scope,raw=>{
+   if(provision){if(raw!==undefined)throw Error("Replay scope already provisioned");return {v:1,high:0,entries:[]}}
+   replayState(raw);
+  });
+  return new PersistentReplayGuard(db,scope,replayConstruction);
+ }catch(e){db.close();throw e}
+}
