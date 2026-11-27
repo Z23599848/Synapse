@@ -17,3 +17,5 @@ R8 verified in Chromium run 45931350914: one-hop signed public route hints via a
 R9 dual-role acquisition and SR-01/02 lab hardening merged #29/#30. SR-03 proposed increment resolves only independently approved providers from verified signed endpoints, rather than trusting gossip or probing all endpoints. The local policy remains a trust anchor. Alternatives of accepting self-signed provider identity or a global directory are not selected. No wire change or production decision; see ../experiments/P1-PROVIDER-TRUST.md.
 
 SR-03 lab verified and merged #31 (4022c9e). SR-04a candidate persists capability nonces locally before granting authorization, rather than using localStorage or relying on a global service. No production selection, no cross-device revocation. See ../experiments/P1-PERSISTENT-REPLAY.md.
+
+SR-04a verified and merged #32 (4039470). SR-04b candidate persists observed signed route sequence/withdrawal high-water marks in IndexedDB instead of relying on volatile caches. No automatic propagation of withdrawals or production design approval; see ../experiments/P1-PERSISTENT-ROUTES.md.
