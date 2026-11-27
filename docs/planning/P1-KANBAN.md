@@ -16,3 +16,5 @@ Versioned view, not a native GitHub Projects board. Canonical parent issues and 
 | Backlog | P1-11 legal | #23 | preliminary review |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 Native Kanban availability unverified; use versioned board and issue map; do not close parent issues from partial lab results.
+
+Returning-client update: owner reaffirmed C2–C7 physical deferral. R2/R3 portable recovery validation and fresh manually signaled session preparation implemented (b3fc93c, 9b4f4bb, CI 14332ff); test results pending until verified. Full browser return after origin shutdown, independent delivery and durable rendezvous remain open. See P1-RETURNING-CLIENT.md. No issue closure or merge.
