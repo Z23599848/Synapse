@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createMailbox} from "./support/rendezvous-mailbox.mjs";
-import {offerViaMailbox,answerViaMailbox} from "../src/discovery/rendezvous.mjs";
+import {offerViaMailbox,answerViaMailbox,selectMailbox} from "../src/discovery/rendezvous.mjs";
 async function send(c,action,wire=""){return fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action,wire})})}
 test("one-shot role isolation, ordering and replay rejection",async t=>{
  const m=await createMailbox({origins:[]});t.after(m.close);
@@ -35,4 +35,25 @@ test("automated signaling transfers only via mailbox and fails on invalid token"
  await Promise.all([offerViaMailbox(a,m.offer,{allow:()=>true}),answerViaMailbox(b,m.answer,{allow:()=>true})]);
  assert.equal(a.state,"ready");assert.equal(b.state,"ready");
  const bad={...a,closed:false};await assert.rejects(offerViaMailbox(bad,{...m.offer,token:"z".repeat(43)},{allow:()=>true}),/403/);assert.equal(bad.closed,true);
+});
+
+test("route selection skips offline and expired routes without sending SDP",async t=>{
+ const offline=await createMailbox({origins:[]}),expired=await createMailbox({origins:[],ttlMs:1}),live=await createMailbox({origins:[]});
+ await offline.close();t.after(expired.close);t.after(live.close);await new Promise(r=>setTimeout(r,15));
+ const a=await selectMailbox([offline.offer,expired.offer,live.offer],{allow:()=>true});
+ const b=await selectMailbox([offline.answer,expired.answer,live.answer],{allow:()=>true});
+ assert.equal(a.index,2);assert.equal(b.index,2);assert.deepEqual(a.attempts,[{index:0,status:"unreachable"},{index:1,status:"unavailable"},{index:2,status:"available"}]);
+ assert.equal(live.stats().offerSent,false);assert.equal(live.stats().answerSent,false);
+});
+test("route selection stops on authorization failure and rejects missing trust or consent",async t=>{
+ const a=await createMailbox({origins:[]}),b=await createMailbox({origins:[]});t.after(a.close);t.after(b.close);
+ await assert.rejects(selectMailbox([{...a.offer,token:"x".repeat(43)},b.offer],{allow:()=>true}),/403/);
+ assert.equal(b.stats().requests,0);
+ await assert.rejects(selectMailbox([a.offer]),/consent/);
+ await assert.rejects(selectMailbox([a.offer,a.offer],{allow:()=>true}),/Duplicate/);
+ await assert.rejects(selectMailbox([],{allow:()=>true}),/budget/);
+});
+test("all unavailable routes fail explicitly",async()=>{
+ const a=await createMailbox({origins:[]});await a.close();
+ await assert.rejects(selectMailbox([a.offer],{allow:()=>true}),/No reachable trusted mailbox/);
 });
