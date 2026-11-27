@@ -21,3 +21,6 @@ flowchart TD
 
 ## Dependency policy
 Treat each subsystem as a versioned contract, with explicit capabilities, errors and compatibility. No product stack is selected yet. Evaluate Pooled as reference or potential reuse only after licence and code review. Compare a fresh implementation, layer sharding and tensor sharding on identical workloads. See [protocol draft](../protocols/CONTRACTS.md) and [ADRs](../decisions/0001-foundation.md).
+
+## Genesis DNA and adaptive peer CDN (proposed)
+Separate immutable network lineage, signed versioned artifact manifests, mutable expiring reachability, and private encrypted user data. Eligible peers serve verified chunks under explicit budgets. Select redundant caches by measured RTT and capacity; no fixed Genesis runtime dependency. See ADR-0005 for continuity conditions and experiments G3–G5.

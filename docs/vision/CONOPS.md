@@ -12,3 +12,6 @@ Build a free, advertisement-free social platform whose consenting participants s
 
 ## Boundaries
 Browser-first experiment (WebGPU/WebRTC candidates), not a commitment to native apps or browser-only production. Dating-specific features, public launch, payment, training, global scale and production SLA are outside MVP. No claim of zero maintenance, zero relay costs or perfect anonymity. Stakeholders: users, volunteer workers, maintainers, abuse-report recipients and model licensors. Success is measured by utility, safety, correctness and economics, not node count alone.
+
+## Genesis and network lineage (owner-directed concept)
+The first participant is Genesis; the second is Eve. Both can consume and, with consent, serve verified network artifacts; subsequent participants replicate the network DNA from reachable holders. Genesis is not required to stay online after replication. RTT rather than GPS determines candidate CDN neighborhoods. Survival and newcomer onboarding remain conditional on retained artifacts and reachable bootstrap; see ADR-0005.
