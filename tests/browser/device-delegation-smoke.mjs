@@ -95,6 +95,58 @@ try{
   assert.equal(oldStillValid,true);
   const denied=await evaluate(N.sessionId,`lab.reject(()=>lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(nextCert)},${JSON.stringify(nextChallenge)},{...lab.options,allow:()=>false}),/consent/)`);
   assert.equal(denied,true);
+  // P1-09c.1: two same-origin tabs, strict persistent ledger and cross-tab withdrawal.
+  const V2=await tab(url,contexts[2].browserContextId);
+  await init(V2);
+  const configure=async(t,time)=>evaluate(t.sessionId,`(()=>{lab.time=${time};lab.options={...${JSON.stringify(cfg)},clock:()=>lab.time,allow:lab.allow};return true})()`);
+  await configure(V2,now);
+  const openLedger=(t,provision)=>evaluate(t.sessionId,`(async()=>{lab.ledger=await lab.openPersistentDeviceLedger({...lab.options,provision:${provision}});return true})()`);
+  const provisioned=await Promise.all([V,V2].map(async t=>{
+    try{return await openLedger(t,true)}
+    catch(e){assert.match(e.message,/already provisioned/);return false}
+  }));
+  assert.equal(provisioned.filter(Boolean).length,1);
+  await Promise.all([V,V2].filter((_,i)=>!provisioned[i]).map(t=>openLedger(t,false)));
+  const observe=(t,method,w,scope="device-auth")=>evaluate(t.sessionId,`lab.ledger[${JSON.stringify(method)}](${JSON.stringify(w)},{...lab.options,scope:${JSON.stringify(scope)}})`);
+  const rejectObserve=(t,method,w,re,scope="device-auth")=>evaluate(t.sessionId,`lab.reject(()=>lab.ledger[${JSON.stringify(method)}](${JSON.stringify(w)},{...lab.options,scope:${JSON.stringify(scope)}}),new RegExp(${JSON.stringify(re)}))`);
+  await observe(V,"observeAuthorization",cert);
+  assert.equal((await observe(V2,"assertCurrent",cert)).body.seq,1);
+  const ledgerPrepare=(t,w)=>evaluate(t.sessionId,`(async()=>{lab.pending=await lab.prepareDeviceVerifier(${JSON.stringify(w)},{...lab.options,ledger:lab.ledger});return lab.pending.challenge})()`);
+  const ledgerChallenge=await ledgerPrepare(V,cert),ledgerProof=await prove(D,cert,ledgerChallenge);
+  const withdrawal=await evaluate(R.sessionId,`lab.issueDeviceWithdrawal(lab.identity,{devicePeerId:${JSON.stringify(device.peerId)},scope:"device-auth",seq:2,allow:lab.allow,clock:()=>lab.time})`);
+  // Regardless of transaction order, old authorization cannot win over a higher sequence withdrawal.
+  await Promise.all([
+    observe(V2,"observeWithdrawal",withdrawal),
+    observe(V,"observeAuthorization",cert).catch(e=>{assert.match(e.message,/Stale device sequence/)})
+  ]);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.pending.verify(${JSON.stringify(ledgerProof)}),/Stale device sequence/)`),true);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.prepareDeviceVerifier(${JSON.stringify(cert)},{...lab.options,ledger:lab.ledger}),/Stale device sequence/)`),true);
+  const conflicting=await issue(device,2);
+  assert.equal(await rejectObserve(V,"observeAuthorization",conflicting,"Conflicting device sequence"),true);
+  assert.equal((await observe(V,"observeWithdrawal",withdrawal)).withdrawn,true);
+  const profileCert=await evaluate(R.sessionId,`lab.issueDeviceAuthorization(lab.identity,{deviceSpki:${JSON.stringify(device.spki)},scope:"profile-sign",seq:1,allow:lab.allow,clock:()=>lab.time})`);
+  await observe(V,"observeAuthorization",profileCert,"profile-sign");
+  assert.equal((await observe(V2,"assertCurrent",profileCert,"profile-sign")).body.scope,"profile-sign");
+  assert.equal(await evaluate(N.sessionId,`lab.reject(()=>lab.openPersistentDeviceLedger({...lab.options,provision:false}),/not provisioned|missing device ledger state/i)`),true);
+  await Promise.all([V,V2].map(t=>evaluate(t.sessionId,"lab.ledger.close();true")));
+  await Promise.all([V,V2].map(t=>cmd("Target.closeTarget",{targetId:t.targetId})));
+  const V3=await tab(url,contexts[2].browserContextId);
+  await init(V3);await configure(V3,now);await openLedger(V3,false);
+  assert.equal(await rejectObserve(V3,"assertCurrent",cert,"Stale device sequence"),true);
+  assert.equal((await observe(V3,"assertCurrent",profileCert,"profile-sign")).body.seq,1);
+  const later=now+3600001;
+  await Promise.all([R,D,V3].map(t=>configure(t,later)));
+  const staleFresh=await issue(device,1);
+  assert.equal(await rejectObserve(V3,"observeAuthorization",staleFresh,"Stale device sequence"),true);
+  assert.equal((await observe(V3,"observeWithdrawal",withdrawal)).withdrawn,true);
+  const restored=await issue(device,3);
+  await observe(V3,"observeAuthorization",restored);
+  const restoredChallenge=await ledgerPrepare(V3,restored),restoredProof=await prove(D,restored,restoredChallenge);
+  const restoredResult=await evaluate(V3.sessionId,`lab.pending.verify(${JSON.stringify(restoredProof)})`);
+  assert.equal(restoredResult.seq,3);assert.equal(restoredResult.device,device.peerId);
+  assert.equal(await rejectObserve(V3,"observeWithdrawal",withdrawal,"Stale device sequence"),true);
+  await evaluate(V3.sessionId,"lab.ledger.close();true");
+  console.log(JSON.stringify({case:"P1-09c.1-persistent-device-withdrawal",browser:info.Browser,physicalHosts:1,independentContexts:4,sameOriginTabs:2,concurrentProvisionOneWinner:true,sharedLedger:true,concurrentStaleAuthorizationCannotOverrideWithdrawal:true,pendingProofRejected:true,newChallengeRejected:true,equalSequenceConflictRejected:true,idempotentWithdrawal:true,scopeIsolation:true,independentContextDenied:true,closedBothTabsAndReopened:true,withdrawalBeyondCertificateExpiry:true,higherSequenceReauthorization:true,staleWithdrawalRejected:true,syntheticVerifierPin:true,globalRevocation:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
