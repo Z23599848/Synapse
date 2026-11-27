@@ -9,9 +9,11 @@ function exact(o, keys) { return o && typeof o === "object" && !Array.isArray(o)
 export function parseFrame(wire, session, nextSeq) {
   requireThat(typeof wire === "string" && wire.length <= LIMITS.frame && enc.encode(wire).length <= LIMITS.frame,"Frame size/type");
   const f=JSON.parse(wire);
-  requireThat(exact(f,["v","type","session","seq","nonce"]) && f.v===1 && f.session===session &&
+  const extension=f?.type==="DISCOVERY";
+  requireThat(exact(f,extension?["v","type","session","seq","nonce","payload"]:["v","type","session","seq","nonce"]) && f.v===1 && f.session===session &&
     Number.isSafeInteger(f.seq) && f.seq===nextSeq && typeof f.nonce==="string" && TOKEN.test(f.nonce) &&
-    ["HELLO","PING","PONG"].includes(f.type),"Invalid frame");
+    ["HELLO","PING","PONG","DISCOVERY"].includes(f.type),"Invalid frame");
+  if(extension)requireThat(typeof f.payload==="string"&&enc.encode(f.payload).length<=3000,"Discovery payload limit");
   return f;
 }
 
@@ -20,6 +22,7 @@ export class LabChannel {
   constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame}={}) {
     requireThat(TOKEN.test(session),"Invalid session");
     this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;
+    this.discoveryHandler=null;this.discoveryQueue=Promise.resolve();this.discoveryPending=0;this.discoveryReceived=0;this.discoverySent=0;
     this.tx=0; this.rx=0; this.helloSent=false; this.helloReceived=false; this.ready=false; this.closed=false; this.samples=[]; this.pending=null; this.receivedPings=0;
     this.onOpen=()=>this.safe(()=>this.start());
     this.onMessage=e=>this.safe(()=>this.receive(e.data));
@@ -41,12 +44,23 @@ export class LabChannel {
     if(this.closed||this.ready||!this.helloSent||!this.helloReceived)return;
     this.ready=true;clearTimeout(this.helloTimer);this.onStatus("ready");
   }
-  send(type,nonce) {
+  send(type,nonce,payload) {
     requireThat(!this.closed && this.channel.readyState==="open","Channel not open");
-    const wire=JSON.stringify({v:1,type,session:this.session,seq:++this.tx,nonce});
+    const frame={v:1,type,session:this.session,seq:++this.tx,nonce};
+    if(type==="DISCOVERY")frame.payload=payload;
+    const wire=JSON.stringify(frame);
     const bytes=enc.encode(wire).length, limit=this.maxMessage();
     requireThat(bytes<=LIMITS.frame && (limit===0||bytes<=limit) && this.channel.bufferedAmount+bytes<=LIMITS.queue,"Backpressure or message limit");
     this.channel.send(wire);
+  }
+  setDiscoveryHandler(handler) {
+    requireThat(this.ready&&!this.closed&&typeof handler==="function"&&!this.discoveryHandler,"Discovery handler not allowed");
+    this.discoveryHandler=handler;
+  }
+  sendDiscovery(payload) {
+    requireThat(this.ready&&!this.closed&&typeof payload==="string"&&enc.encode(payload).length<=3000,"Discovery send not allowed");
+    requireThat(this.discoverySent<256,"Discovery send budget");this.discoverySent++;
+    try{this.send("DISCOVERY",randomNonce(),payload)}catch(e){this.close(e.message);throw e}
   }
   receive(wire) {
     const f=parseFrame(wire,this.session,this.rx+1);
@@ -57,6 +71,13 @@ export class LabChannel {
       this.maybeReady();return;
     }
     requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
+    if(f.type==="DISCOVERY"){
+      requireThat(this.discoveryHandler&&++this.discoveryReceived<=256&&this.discoveryPending<16,"Discovery unavailable or budget exceeded");
+      this.discoveryPending++;
+      this.discoveryQueue=this.discoveryQueue.then(async()=>{if(!this.closed)await this.discoveryHandler(f.payload)})
+        .catch(e=>this.close("Discovery protocol failure")).finally(()=>this.discoveryPending--);
+      return;
+    }
     if(f.type==="PING"){
       requireThat(++this.receivedPings<=LIMITS.samples,"Receive sample limit");
       this.send("PONG",f.nonce);return;
@@ -76,7 +97,7 @@ export class LabChannel {
   }
   close(reason="Closed") {
     if(this.closed)return;
-    this.closed=true;this.ready=false;clearTimeout(this.helloTimer);
+    this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);
     if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
     for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
     try{this.channel.close()}catch{}
