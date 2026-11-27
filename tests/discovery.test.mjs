@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createIdentity} from "../src/identity/identity.mjs";
+import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
 import {signContact,verifyContact,ContactCache} from "../src/discovery/contacts.mjs";
-import {DiscoveryNode} from "../src/discovery/node.mjs";
+import {DiscoveryNode,DISCOVERY_RESOURCE_LIMITS} from "../src/discovery/node.mjs";
 const now=Date.now();
 test("signature, expiry, unknown fields and tamper",async()=>{
  const a=await createIdentity(),w=await signContact(a,{seq:1,introduce:true,now});
@@ -75,4 +75,74 @@ test("restricted disclosure requires literal synchronous approval and fails clos
   assert.equal(node.canDisclose("contact",b.peerId,c.peerId),false);node.close();
  }
  assert.throws(()=>new DiscoveryNode(a,{restrictedDisclosure:"yes"}),/policy/);
+});
+
+const budgetFrame=(type="NEIGHBOR_QUERY",body={limit:1})=>JSON.stringify({v:0,type,id:randomNonce(),body});
+const budgetLink=()=>({ready:true,closed:false,sent:[],setDiscoveryHandler(f){this.handler=f},sendDiscovery(w){this.sent.push(w)}});
+async function budgetNode(t,limits,count=3){
+ const [local,...ids]=await Promise.all(Array.from({length:count+1},()=>createIdentity()));
+ const node=new DiscoveryNode(local,{limits});t.after(()=>node.close());
+ return {node,ids:ids.map(i=>i.peerId),attach(id){const link=budgetLink();node.attach(id,link);return link}};
+}
+test("identity lifetime frame budget survives detach and reconnect",async t=>{
+ const {node,ids,attach}=await budgetNode(t,{peerFrames:2});
+ const a=attach(ids[0]);await a.handler(budgetFrame());node.detach(ids[0]);
+ const b=attach(ids[0]);assert.throws(()=>a.handler(budgetFrame()),/Stale discovery link/);
+ await b.handler(budgetFrame());await assert.rejects(b.handler(budgetFrame()),/lifetime budget/);
+ node.detach(ids[0]);assert.throws(()=>attach(ids[0]),/lifetime budget/);
+ await attach(ids[1]).handler(budgetFrame());
+ assert.equal(node.resourceStats().frames,3);assert.equal(node.resourceStats().identities,2);
+});
+test("global discovery frame budget covers every message class across identities",async t=>{
+ const {node,ids,attach}=await budgetNode(t,{totalFrames:3});let calls=0;
+ node.dna={receive:async()=>{calls++},close(){}};
+ node.introductions={receive:async()=>{calls++},close(){}};
+ node.routeDiscovery={receive:async()=>{calls++},detach(){},close(){}};
+ const a=attach(ids[0]),b=attach(ids[1]);
+ await a.handler(budgetFrame("DNA_GET",{}));await b.handler(budgetFrame("INTRO_SIGNAL",{}));await a.handler(budgetFrame("ROUTE_RESPONSE",{}));
+ await assert.rejects(b.handler(budgetFrame("DNA_RESULT",{})),/lifetime budget/);
+ assert.throws(()=>attach(ids[2]),/lifetime budget/);assert.equal(calls,3);
+ assert.deepEqual(Object.keys(node.resourceStats()).sort(),["bytes","frames","identities","inFlight"]);
+});
+test("byte budgets use UTF-8 and malformed frames consume admitted work",async t=>{
+ const {node,ids,attach}=await budgetNode(t,{peerBytes:12,totalBytes:14});
+ const a=attach(ids[0]),b=attach(ids[1]);
+ const malformed="😀😀";await assert.rejects(a.handler(malformed),SyntaxError);
+ assert.equal(node.resourceStats().bytes,8);
+ await assert.rejects(a.handler("😀😀"),/byte budget/);
+ await assert.rejects(a.handler("x".repeat(3001)),/frame cap/);
+ await assert.rejects(b.handler("😀😀"),/byte budget/);
+ await assert.rejects(b.handler("😀"),SyntaxError);
+ assert.deepEqual(node.resourceStats(),{identities:2,frames:2,bytes:12,inFlight:0});
+});
+test("distinct identity history is bounded without eviction",async t=>{
+ const {node,ids,attach}=await budgetNode(t,{identities:2});
+ const failed=budgetLink();failed.setDiscoveryHandler=()=>{throw Error("fixture rejected")};
+ assert.throws(()=>node.attach(ids[0],failed),/fixture rejected/);
+ assert.equal(node.resourceStats().identities,0);
+ attach(ids[0]);node.detach(ids[0]);attach(ids[1]);node.detach(ids[1]);
+ assert.throws(()=>attach(ids[2]),/history full/);
+ attach(ids[0]);assert.equal(node.resourceStats().identities,2);
+});
+test("aggregate and per-identity in-flight limits release on success and failure",async t=>{
+ const {node,ids,attach}=await budgetNode(t,{peerInFlight:1,totalInFlight:2});
+ const [a,b,c]=ids.map(attach);const pending=[];
+ node.dna={receive:()=>new Promise((resolve,reject)=>pending.push({resolve,reject})),close(){}};
+ const frame=()=>budgetFrame("DNA_GET",{});
+ const p=a.handler(frame()),q=b.handler(frame());const rejected=assert.rejects(q,/fixture failure/);
+ assert.equal(node.resourceStats().inFlight,2);
+ await assert.rejects(a.handler(frame()),/concurrency budget/);await assert.rejects(c.handler(frame()),/concurrency budget/);
+ node.detach(ids[0]);const again=attach(ids[0]);await assert.rejects(again.handler(frame()),/concurrency budget/);
+ pending[0].resolve();await p;pending[1].reject(Error("fixture failure"));await rejected;
+ assert.equal(node.resourceStats().inFlight,0);
+ const next=c.handler(frame());pending[2].resolve();await next;
+ assert.equal(node.resourceStats().frames,3);assert.equal(node.resourceStats().inFlight,0);
+});
+test("local resource overrides can only tighten fixed limits",async()=>{
+ const i=await createIdentity();
+ for(const limits of [null,[],{peerFrames:0},{totalFrames:2049},{peerBytes:Infinity},{identities:1.5},{unknown:1}]){
+  assert.throws(()=>new DiscoveryNode(i,{limits}),/resource limit/);
+ }
+ assert.ok(Object.isFrozen(DISCOVERY_RESOURCE_LIMITS));
+ const n=new DiscoveryNode(i,{limits:{identities:1}});assert.ok(Object.isFrozen(n.resourceStats()));n.close();
 });
