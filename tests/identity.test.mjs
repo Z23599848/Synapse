@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createIdentity,randomNonce,signSignal,verifySignal,ReplayGuard,signedBytes,digest,encode64,decode64} from "../src/identity/identity.mjs";
+const now=Date.parse("2026-11-27T00:00:00.000Z");
+const a=await createIdentity(), b=await createIdentity(), c=await createIdentity();
+const base={role:"offer",sessionId:randomNonce(),senderPeerId:a.peerId,recipientPeerId:b.peerId,issuedAtUtc:new Date(now).toISOString(),expiresAtUtc:new Date(now+60000).toISOString(),nonce:randomNonce(),offerDigest:"",sdp:"v=0\r\nsynthetic only"};
+const expected={peerId:a.peerId,localPeerId:b.peerId,role:"offer"};
+const wire=await signSignal(a,base,now);
+const verify=(w=wire,e=expected,g=new ReplayGuard(),t=now)=>verifySignal(w,e,g,t);
+test("local keys are distinct and private key is nonextractable", async()=>{
+  assert.notEqual(a.peerId,b.peerId);assert.equal(a.privateKey.extractable,false);
+  await assert.rejects(crypto.subtle.exportKey("pkcs8",a.privateKey));
+  assert.equal(await digest(decode64(a.spki,91)),a.peerId);
+});
+test("round trip and digest",async()=>{const v=await verify();assert.deepEqual(v.body,base);assert.equal(v.digest,await digest(signedBytes(base)));});
+test("tampered SDP",async()=>{const x=JSON.parse(wire);x.body.sdp+="!";await assert.rejects(verify(JSON.stringify(x)),/signature/);});
+test("wrong pinned peer",async()=>{await assert.rejects(verify(wire,{...expected,peerId:c.peerId}));});
+test("wrong recipient",async()=>{await assert.rejects(verify(wire,{...expected,localPeerId:c.peerId}));});
+test("substituted key",async()=>{const x=JSON.parse(wire);x.spki=c.spki;await assert.rejects(verify(JSON.stringify(x)),/Untrusted key/);});
+test("expired signal",async()=>{await assert.rejects(verify(wire,expected,new ReplayGuard(),now+60000),/lifetime/);});
+test("future signal",async()=>{await assert.rejects(verify(wire,expected,new ReplayGuard(),now-31000),/lifetime/);});
+test("replay",async()=>{const guard=new ReplayGuard();await verify(wire,expected,guard);await assert.rejects(verify(wire,expected,guard),/Replay/);});
+test("replay cap fails closed",async()=>{const guard=new ReplayGuard(1);await verify(wire,expected,guard);const another=await signSignal(a,{...base,nonce:randomNonce()},now);await assert.rejects(verify(another,expected,guard),/full/);});
+test("oversized wire and body rejected",async()=>{await assert.rejects(verify("x".repeat(65537)),/cap/);await assert.rejects(signSignal(a,{...base,sdp:"x".repeat(65537)},now));});
+test("unknown fields rejected",async()=>{const x=JSON.parse(wire);x.body.extra="ignored?";await assert.rejects(verify(JSON.stringify(x)),/fields/);});
+test("answer binds exact offer and session",async()=>{const offer=await verify();const answer={...base,role:"answer",senderPeerId:b.peerId,recipientPeerId:a.peerId,nonce:randomNonce(),offerDigest:offer.digest};const w=await signSignal(b,answer,now);const ex={peerId:b.peerId,localPeerId:a.peerId,role:"answer",sessionId:base.sessionId,offerDigest:offer.digest};await verify(w,ex);await assert.rejects(verify(w,{...ex,offerDigest:c.peerId}),/digest/);await assert.rejects(verify(w,{...ex,sessionId:randomNonce()}),/session/);});
+test("noncanonical base64 rejected",()=>{assert.throws(()=>decode64("AB",1));assert.equal(encode64(Uint8Array.of(0)),"AA");});
