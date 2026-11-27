@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createIdentity,digest,encode64} from "../src/identity/identity.mjs";
+import {signRoute} from "../src/discovery/routes.mjs";
+import {createCapabilityRequest,issueCapability,redeemCapability,capabilityReplay} from "../src/discovery/capabilities.mjs";
+const [a,b,provider,other]=await Promise.all(Array.from({length:4},()=>createIdentity()));
+const networkId=await digest(new TextEncoder().encode("synthetic R9"));
+const endpoint="https://provider.example/mailbox",now=Date.now();
+const route=await signRoute(b,{networkId,seq:1,endpoints:[endpoint],now});
+const token=encode64(crypto.getRandomValues(new Uint8Array(32)));
+const allow=x=>x.networkId===networkId&&x.requester===a.peerId&&x.target===b.peerId&&x.endpoint===endpoint;
+const request=()=>createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,allow,now});
+const issue=(w,options={})=>issueCapability(provider,w,route,{allow,mint:()=>token,replay:capabilityReplay(),clock:()=>now,...options});
+const redeem=(g,w,options={})=>redeemCapability(g,w,route,{issuer:provider.peerId,requester:a.peerId,allow,replay:capabilityReplay(),now,...options});
+test("authorized grant binds discovered route, requester and issuer",async()=>{
+ const w=await request(),g=await issue(w);assert.deepEqual(await redeem(g,w),{url:endpoint,token});
+ assert.equal(JSON.stringify(JSON.parse(w).body).includes(token),false);
+});
+test("consent and independent policy default to deny",async()=>{
+ await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint,now}),/denied/);
+ const w=await request();let minted=0;
+ await assert.rejects(issue(w,{allow:()=>false,mint:()=>{minted++;return token}}),/denied/);
+ assert.equal(minted,0);
+ await assert.rejects(redeem(await issue(w),w,{allow:()=>false}),/denied/);
+ await assert.rejects(createCapabilityRequest(a,route,{networkId,target:b.peerId,endpoint:"https://wrong.example/mailbox",allow:()=>true,now}),/mismatch/);
+});
+test("request and grant replay fail closed",async()=>{
+ const w=await request(),server=capabilityReplay(),client=capabilityReplay();
+ const g=await issue(w,{replay:server});await assert.rejects(issue(w,{replay:server}),/replay/i);
+ await redeem(g,w,{replay:client});await assert.rejects(redeem(g,w,{replay:client}),/replay/i);
+});
+test("tampered request, wrong issuer, recipient, role and grant signature rejected",async()=>{
+ const w=await request(),g=await issue(w),bad=JSON.parse(w);bad.body.nonce=encode64(crypto.getRandomValues(new Uint8Array(16)));
+ await assert.rejects(issue(JSON.stringify(bad)),/signature/);
+ await assert.rejects(redeem(g,w,{issuer:other.peerId}),/binding/);
+ await assert.rejects(redeem(g,w,{requester:other.peerId}),/recipient/);
+ const x=JSON.parse(g);x.body.role="answer";await assert.rejects(redeem(JSON.stringify(x),w),/binding/);
+ x.body.role="offer";x.body.token=encode64(crypto.getRandomValues(new Uint8Array(32)));await assert.rejects(redeem(JSON.stringify(x),w),/signature/);
+ await assert.rejects(redeem(g,await request()),/binding/);
+});
+test("expired and withdrawn routes or consent revoked during issuance cannot authorize",async()=>{
+ const w=await request(),g=await issue(w);
+ await assert.rejects(redeem(g,w,{now:now+15000}),/Expired/);
+ await assert.rejects(issue(w,{clock:()=>now+15000}),/Expired/);
+ const withdrawal=await signRoute(b,{networkId,seq:2,endpoints:[],now});
+ await assert.rejects(redeemCapability(g,w,withdrawal,{issuer:provider.peerId,requester:a.peerId,allow,replay:capabilityReplay(),now}),/mismatch/);
+ let consent=true;await assert.rejects(issue(w,{allow:()=>consent,mint:()=>{consent=false;return token}}),/denied/);
+});
