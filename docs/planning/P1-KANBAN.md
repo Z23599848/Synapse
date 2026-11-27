@@ -13,7 +13,7 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | R8 signed route discovery | #3 #8 | 45931273471 unit, 45931350914 real Chromium; no capability acquisition |
 | Review | R9 authorized capability acquisition | #3 #8 | signed request/grant primitive; 80/80 unit tests 45931998829; HTTPS offer acquisition passed 45932344875; both-role HTTPS acquisition passed 45932732174; 82/82 unit tests 45932732183; independent provider and cold-start remain open |
 | Review | SR-05a asymmetric preflight | #3 #6 #8 | merged #34, 99/99 and Chromium 45966686505 |
-| In progress | SR-05b mid-handshake retry | #3 #6 #8 | 105/105 passed (45967186877); Chromium --retry and two further regressions added, latest CI pending |
+| In progress | SR-05b mid-handshake retry | #3 #6 #8 | 107/107 passed (45967424195); Chromium --retry added, browser CI pending |
 | Backlog | Full cold start | #3 #8 | external bootstrap still required |
 | Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design and review outstanding |
 | Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
