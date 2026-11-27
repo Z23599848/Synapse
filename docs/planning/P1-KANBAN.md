@@ -18,4 +18,4 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 merged dfdbdb9; PR #29 merged 97d3549 after all six workflows passed on 14f3b74. R9 remains bounded lab evidence; provider discovery and physical/independent review open.
 
-Security checkpoint: SR-01 fixed and lab-verified, 84/84 unit tests and real Chromium passed; SR-02 server-side issued lease enforcement candidate, TLS regression pending CI. SR-03–07 open. See ../security/P1-PRELIMINARY-REVIEW.md. Physical tests remain deferred.
+Security checkpoint: SR-01 fixed and lab-verified, 84/84 unit tests and real Chromium passed; SR-02 server-side lease enforcement lab-verified (85/85, browser pass); PR #30 current-head CI and merge remain. SR-03–07 open. See ../security/P1-PRELIMINARY-REVIEW.md. Physical tests remain deferred.
