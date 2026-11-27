@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {LabChannel,parseFrame,LIMITS,PeerLab} from "../src/transport/session.mjs";
+import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
+class Channel extends EventTarget{
+  readyState="connecting";bufferedAmount=0;sent=[];label="synapse-p1";ordered=true;maxRetransmits=null;maxPacketLifeTime=null;
+  send(data){this.sent.push(data);queueMicrotask(()=>{if(this.other?.readyState==="open")this.other.dispatchEvent(new MessageEvent("message",{data}))})}
+  close(){this.readyState="closed"}
+  open(){this.readyState="open";this.dispatchEvent(new Event("open"))}
+}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function pair(t){const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();const x=new LabChannel(a,session),y=new LabChannel(b,session);t.after(()=>{x.close();y.close()});a.open();b.open();await tick();return {a,b,x,y,session}}
+test("HELLO then synthetic ping/pong",async t=>{const {x,y}=await pair(t);assert.ok(x.ready&&y.ready);assert.ok(await x.ping()>=0);assert.equal(x.samples.length,1)});
+test("out of sequence frame fails closed",async t=>{const {a,x,session}=await pair(t);a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"PING",session,seq:99,nonce:randomNonce()})}));assert.equal(x.closed,true)});
+test("wrong session, oversize and extra fields rejected",()=>{const session=randomNonce(),f={v:1,type:"HELLO",session,seq:1,nonce:randomNonce()};assert.throws(()=>parseFrame(JSON.stringify(f),randomNonce(),1));assert.throws(()=>parseFrame("x".repeat(LIMITS.frame+1),session,1));assert.throws(()=>parseFrame(JSON.stringify({...f,extra:1}),session,1))});
+test("backpressure closes and rejects",async t=>{const {a,x}=await pair(t);a.bufferedAmount=LIMITS.queue;await assert.rejects(x.ping(),/Backpressure/);assert.ok(x.closed)});
+test("ping cap enforced",async t=>{const {x}=await pair(t);x.samples=Array(LIMITS.samples).fill(1);assert.throws(()=>x.ping(),/not allowed/)});
+test("unexpected PONG fails closed",async t=>{const {a,x,session}=await pair(t);a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"PONG",session,seq:2,nonce:randomNonce()})}));assert.ok(x.closed)});
+test("close rejects pending ping",async t=>{const {x}=await pair(t);const p=x.ping();x.close("manual");await assert.rejects(p,/manual/)});
+class PC extends EventTarget{
+  iceGatheringState="complete";connectionState="new";remoteCalls=0;
+  createDataChannel(){return new Channel()}
+  async createOffer(){return {type:"offer",sdp:"synthetic offer"}}
+  async createAnswer(){return {type:"answer",sdp:"synthetic answer"}}
+  async setLocalDescription(d){this.localDescription=d}
+  async setRemoteDescription(d){this.remoteCalls++;this.remoteDescription=d}
+  close(){this.connectionState="closed"}
+}
+test("signed offer and answer are verified before remote SDP",async t=>{
+  const a=await createIdentity(),b=await createIdentity();const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC()}),y=new PeerLab(b,a.peerId,{pcFactory:()=>new PC()});t.after(()=>{x.close();y.close()});
+  const offer=await x.offer();assert.equal(x.pc.remoteCalls,0);const answer=await y.answer(offer);assert.equal(y.pc.remoteCalls,1);await x.accept(answer);assert.equal(x.pc.remoteCalls,1);assert.ok(x.verified&&y.verified);assert.throws(()=>x.ping(),/Not authenticated/);
+});
+test("tampered signal never reaches remote SDP",async t=>{
+  const a=await createIdentity(),b=await createIdentity();const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC()}),y=new PeerLab(b,a.peerId,{pcFactory:()=>new PC()});t.after(()=>{x.close();y.close()});const offer=JSON.parse(await x.offer());offer.body.sdp+="!";
+  await assert.rejects(y.answer(JSON.stringify(offer)),/signature/);assert.equal(y.pc.remoteCalls,0);assert.ok(y.closed)
+});
