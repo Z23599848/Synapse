@@ -6,7 +6,7 @@ import {once} from "node:events";
 const MAX=65536,MAX_BODY=MAX*6+256;
 const token=()=>randomBytes(32).toString("base64url");
 function eq(a,b){const x=Buffer.from(a??""),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
-export async function createMailbox({origins,ttlMs=60000,tls,acquire,clock=Date.now,roleAllowed=()=>false}){
+export async function createMailbox({origins,ttlMs=60000,tls,acquire,clock=Date.now,roleAllowed=()=>false,probeAvailable=()=>true}){
  const offerToken=token(),answerToken=token(),expires=clock()+ttlMs;
  let offer=null,answer=null,offerSent=false,offerTaken=false,answerSent=false,answerTaken=false,requests=0;
  const granted=new Map();let issuing=false;
@@ -47,7 +47,7 @@ export async function createMailbox({origins,ttlMs=60000,tls,acquire,clock=Date.
    const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));
    if(!x||Object.keys(x).length!==2||typeof x.action!=="string"||typeof x.wire!=="string"||Buffer.byteLength(x.wire)>MAX){end(400);return}
    const currentStatus=roleStatus(role);if(currentStatus!==200){end(currentStatus);return}
-   if(x.action==="probe"&&!x.wire){end(204);return}
+   if(x.action==="probe"&&!x.wire){end(probeAvailable(role)===true?204:503);return}
    if(isOffer&&x.action==="offer"&&x.wire){if(offerSent){end(409);return}offerSent=true;offer=x.wire;end(204);return}
    if(isAnswer&&x.action==="take-offer"&&!x.wire){if(offerTaken){end(409);return}if(!offerSent){end(204);return}offerTaken=true;const value=offer;offer=null;end(200,value);return}
    if(isAnswer&&x.action==="answer"&&x.wire){if(!offerTaken||answerSent){end(409);return}answerSent=true;answer=x.wire;end(204);return}

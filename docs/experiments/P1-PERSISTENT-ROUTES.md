@@ -6,3 +6,5 @@ Alternatives: session-only maps lose withdrawal history; localStorage cannot gua
 Acceptance: real Chromium same-origin close/reopen, stale route and equal sequence conflict after withdrawal, higher signed route accepted, invalid signature cannot poison state, capacity and missing scope, concurrent transactions across handles, provider acquisition rejection before fetch and after observed withdrawal. Existing R8/R9 regressions must remain green.
 
 Implementation e3f9988/c8a07f4 (guard), 36ecdc2 (discovery), ba4159d (provider checks), 4ee979f (Chromium), 3322c8c (unit), 1ba8665 (CI). Browser test uses actual signed records and IndexedDB; provider fetch is mocked, no external request. Explicitly provisioned local principal reused for the test, not durable user-key recovery. CI pending.
+
+Verified 94/94 unit tests 45965999030, Chromium 45965999023, all six workflows on 80ba3c0; merged #33 (aa4d56c). See ../evaluation/runs/P1-SR04b-45965999023.md. Provider acquisition in this experiment mocked. Next SR-05a.
