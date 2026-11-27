@@ -19,3 +19,5 @@ R9 dual-role acquisition and SR-01/02 lab hardening merged #29/#30. SR-03 propos
 SR-03 lab verified and merged #31 (4022c9e). SR-04a candidate persists capability nonces locally before granting authorization, rather than using localStorage or relying on a global service. No production selection, no cross-device revocation. See ../experiments/P1-PERSISTENT-REPLAY.md.
 
 SR-04a verified and merged #32 (4039470). SR-04b candidate persists observed signed route sequence/withdrawal high-water marks in IndexedDB instead of relying on volatile caches. No automatic propagation of withdrawals or production design approval; see ../experiments/P1-PERSISTENT-ROUTES.md.
+
+SR-04b lab-verified and merged #33 (aa4d56c). SR-05a proposed bilateral preflight intersection replaces independent first-reachable selection when an authorized control path can exchange signed reports. New round and ordered URL list are independently supplied; no provider trust learned from reports. No production decision, no atomic agreement or mid-handshake retry. See ../experiments/P1-COORDINATED-FAILOVER.md.
