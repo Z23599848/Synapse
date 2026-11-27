@@ -1,0 +1,105 @@
+// P1-09b: isolated Chromium contexts and real WebCrypto device delegation.
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {mkdtemp,readFile,rm,access} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {createServer} from "node:http";
+import {once} from "node:events";
+import {performance} from "node:perf_hooks";
+
+const root=resolve(import.meta.dirname,"../..");
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
+const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
+const server=createServer(async(req,res)=>{
+  const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
+  if(!routes.has(p)){res.writeHead(404);res.end();return}
+  try{const data=await readFile(join(root,p));res.writeHead(200,{"Content-Type":mime[p.split(".").pop()],"Cache-Control":"no-store"});res.end(data)}
+  catch{res.writeHead(500);res.end()}
+});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label,ms=30000){
+  const end=performance.now()+ms;let last;
+  while(performance.now()<end){try{last=await fn();if(last)return last}catch(e){last=e.message}await pause(100)}
+  throw Error("Timeout: "+label+" ("+String(last)+")");
+}
+const candidates=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium","/usr/bin/chromium-browser"].filter(Boolean);
+let exe;
+for(const p of candidates){try{await access(p);exe=p;break}catch{}}
+assert.ok(exe,"Chromium/Chrome executable required; set CHROME_BIN");
+const profile=await mkdtemp(join(tmpdir(),"synapse-chrome-"));
+let chrome,ws;
+const pending=new Map();let serial=0;
+function cmd(method,params={},sessionId){
+  return new Promise((resolve,reject)=>{
+    const id=++serial;const timer=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout: "+method))},15000);
+    pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));
+  })
+}
+async function evaluate(s,expression){
+  const r=await cmd("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true},s);
+  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);
+  return r.result.value;
+}
+const q=(id)=>"document.getElementById("+JSON.stringify(id)+")";
+const read=(s,id,prop="textContent")=>evaluate(s,q(id)+"."+prop);
+const click=(s,id)=>evaluate(s,"(()=>{const e="+q(id)+";if(e.disabled)throw Error('Disabled control');e.click();return true})()");
+const set=(s,id,value)=>evaluate(s,q(id)+".value="+JSON.stringify(value));
+async function tab(url,browserContextId){
+  const {targetId}=await cmd("Target.createTarget",{url:"about:blank",browserContextId});
+  const {sessionId}=await cmd("Target.attachToTarget",{targetId,flatten:true});
+  await cmd("Page.enable",{},sessionId);await cmd("Runtime.enable",{},sessionId);
+  await cmd("Page.navigate",{url},sessionId);
+  await until(()=>evaluate(sessionId,"document.readyState==='complete' && !!document.getElementById('identity') && !document.getElementById('identity').disabled"),"UI load");
+  return {targetId,sessionId};
+}
+try{
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/lab/webrtc/";
+  chrome=spawn(exe,["--headless=new","--no-sandbox","--disable-dev-shm-usage","--no-first-run","--no-default-browser-check","--disable-background-networking","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore"});
+  chrome.on("error",()=>{});
+  const port=await until(async()=>{const p=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0];return /^\d+$/.test(p)?p:false},"DevTools port");
+  const info=await (await fetch("http://127.0.0.1:"+port+"/json/version")).json();
+  ws=new WebSocket(info.webSocketDebuggerUrl);await once(ws,"open");
+  ws.addEventListener("message",e=>{const m=JSON.parse(e.data);const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)});
+  // Four isolated browser contexts; private keys never leave their creating context.
+  const contexts=await Promise.all(Array.from({length:4},()=>cmd("Target.createBrowserContext")));
+  const [R,D,V,N]=await Promise.all(contexts.map(c=>tab(url,c.browserContextId)));
+  const init=async t=>evaluate(t.sessionId,`(async()=>{const i=await import('/src/identity/identity.mjs'),d=await import('/src/identity/delegation.mjs');globalThis.lab={...i,...d,identity:await i.createIdentity(),allow:()=>true,reject:async(fn,re)=>{try{await fn();return false}catch(e){return re.test(e.message)}}};return {peerId:lab.identity.peerId,spki:lab.identity.spki,nonextractable:!lab.identity.privateKey.extractable}})()`);
+  const [root,device,verifier,replacement]=await Promise.all([R,D,V,N].map(init));
+  assert.equal(new Set([root,device,verifier,replacement].map(x=>x.peerId)).size,4);
+  assert.ok([root,device,verifier,replacement].every(x=>x.nonextractable));
+  const now=Date.now(),cfg={rootPeerId:root.peerId,scope:"device-auth",verifierPeerId:verifier.peerId};
+  for(const t of [R,D,V,N])await evaluate(t.sessionId,`(()=>{lab.time=${now};lab.options={...${JSON.stringify(cfg)},clock:()=>lab.time,allow:lab.allow};return true})()`);
+  const issue=(publicDevice,seq)=>evaluate(R.sessionId,`lab.issueDeviceAuthorization(lab.identity,{deviceSpki:${JSON.stringify(publicDevice.spki)},scope:"device-auth",seq:${JSON.stringify(seq)},allow:lab.allow,clock:()=>lab.time})`);
+  const prepare=cert=>evaluate(V.sessionId,`(async()=>{lab.pending=await lab.prepareDeviceVerifier(${JSON.stringify(cert)},lab.options);return lab.pending.challenge})()`);
+  const prove=(t,cert,challenge)=>evaluate(t.sessionId,`lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(cert)},${JSON.stringify(challenge)},lab.options)`);
+  const accept=proof=>evaluate(V.sessionId,`lab.pending.verify(${JSON.stringify(proof)})`);
+  const cert=await issue(device,1),challenge=await prepare(cert),proof=await prove(D,cert,challenge);
+  const result=await accept(proof);
+  assert.equal(result.root,root.peerId);assert.equal(result.device,device.peerId);assert.equal(result.seq,1);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.pending.verify(${JSON.stringify(proof)}),/already used/)`),true);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.verifyDeviceAuthorization(${JSON.stringify(cert)},{...lab.options,rootPeerId:${JSON.stringify(replacement.peerId)}}),/Unexpected root/)`),true);
+  const fresh=await prepare(cert);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.pending.verify(${JSON.stringify(proof)}),/binding/)`),true);
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.pending.verify("invalid"),/already used/)`),true);
+  const expChallenge=await prepare(cert),expProof=await prove(D,cert,expChallenge);
+  await evaluate(V.sessionId,"lab.time+=15000");
+  assert.equal(await evaluate(V.sessionId,`lab.reject(()=>lab.pending.verify(${JSON.stringify(expProof)}),/lifetime/)`),true);
+  await evaluate(V.sessionId,`lab.time=${now}`);
+  const nextCert=await issue(replacement,2),nextChallenge=await prepare(nextCert);
+  assert.equal(await evaluate(D.sessionId,`lab.reject(()=>lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(nextCert)},${JSON.stringify(nextChallenge)},lab.options),/Wrong device/)`),true);
+  const nextProof=await prove(N,nextCert,nextChallenge),next=await accept(nextProof);
+  assert.equal(next.root,root.peerId);assert.equal(next.device,replacement.peerId);assert.equal(next.seq,2);
+  const oldStillValid=await evaluate(V.sessionId,`lab.verifyDeviceAuthorization(${JSON.stringify(cert)},lab.options).then(c=>c.body.device===${JSON.stringify(device.peerId)})`);
+  assert.equal(oldStillValid,true);
+  const denied=await evaluate(N.sessionId,`lab.reject(()=>lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(nextCert)},${JSON.stringify(nextChallenge)},{...lab.options,allow:()=>false}),/consent/)`);
+  assert.equal(denied,true);
+  for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
+  console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
+}catch(e){console.error(e.message);process.exitCode=1}
+finally{
+ ws?.close();for(const p of pending.values())clearTimeout(p.timer);
+ chrome?.kill();if(chrome&&chrome.exitCode===null)await Promise.race([once(chrome,"exit").catch(()=>{}),pause(2000)]);
+ if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:200}).catch(()=>{});
+}
