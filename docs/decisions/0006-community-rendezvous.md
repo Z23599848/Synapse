@@ -25,3 +25,5 @@ SR-04b lab-verified and merged #33 (aa4d56c). SR-05a proposed bilateral prefligh
 SR-05a merged #34 (07e5fad). SR-05b candidate chooses bounded two-attempt retry with fresh mailbox/session instead of reusing one-shot state. Only explicit signaling HTTP 410/503 permits retry; ambiguous transport/security failures fail closed. Independent report path required; no production acceptance. See ../experiments/P1-FRESH-ATTEMPT-RETRY.md.
 
 SR-05b lab verified and merged #35 (74914c5). SR-06a candidate retains existing public recovery wire, independent pins and local policy; rechecks expiry and authorization at asynchronous handoff rather than relying on entry timestamp. No new dependency, durable identity or production approval. See ../experiments/P1-RECOVERY-FRESHNESS.md.
+
+SR-06a lab verified and merged #36. SR-07a proposes optional restricted disclosure rather than treating all authenticated neighbors as authorized metadata recipients. Local synchronous policy, no new network service, no wire change; preserve baseline lab mode for compatibility pending explicit adoption review. No global confidentiality claim. See ../experiments/P1-METADATA-DISCLOSURE.md.
