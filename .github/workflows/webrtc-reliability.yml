@@ -22,3 +22,4 @@ jobs:
       - run: node tests/browser/rendezvous-smoke.mjs --failover
       - run: node tests/browser/capability-smoke.mjs
       - run: node tests/browser/provider-trust-smoke.mjs
+      - run: node tests/browser/persistent-replay-smoke.mjs
