@@ -1,5 +1,5 @@
-# P1-09a — durable local identity design (proposal)
-ID-002 #5, ID-001 #4, SEC-001 #19. Prerequisite: SR-07d final CI and bounded merge. This document is a proposal, not a production decision or implementation.
+# P1-09a — durable local identity (candidate)
+ID-002 #5, ID-001 #4, SEC-001 #19. Prerequisite met: SR-07d final CI and bounded merge #40 (85fd26e). Candidate laboratory implementation, not a production decision.
 ## Existing boundary
 createIdentity generates nonextractable ECDSA P-256 private keys and public SPKI SHA-256 fingerprints. Portable R2/R3 recovery transfers public DNA/contact and creates a fresh ephemeral identity; it is not identity restoration. Existing replay/route history is origin-local. Do not change these semantics or silently export private keys.
 ## Proposed first bounded increment
@@ -12,3 +12,6 @@ Store the nonextractable private CryptoKey and public CryptoKey using IndexedDB 
 Username collisions: names are nonunique display labels, do not equate a name with a fingerprint. Signed scoped name records and conflict handling remain a separate requirement.
 ## Acceptance proposal
 Unit and real Chromium tests: explicit provisioning, same-origin tab close/reopen preserves fingerprint and produces verifiable fresh signature, missing/wrong pin, corrupted/mismatched keypair, duplicate/concurrent provision, consent denial, no private export, origin isolation and explicit missing-state failure. Use test-only synthetic identities; no real credentials. Same-host test is not device reboot, cross-origin migration, hardware protection, global revocation or full ID-002 acceptance. Review before implementation; then design device delegation/recovery, name conflicts, rollback/revocation and physical tests. No mandatory company service introduced.
+
+## Implementation checkpoint
+bf8558c: src/identity/persistent.mjs, separate version-1 store and single local slot; explicit provision uses strict readwrite add, no overwrite, readback verifies independently generated fingerprint and fresh domain-separated keypair proof; explicit open requires caller pin, no schema creation on missing state. Consent checked before access/write and final handoff; committed data may remain on later denial. Eight identity tests 49a5fe8 use real WebCrypto with simulated storage events/structuredClone, not real IndexedDB. CI pending, dedicated Chromium next. No migration, export, deletion, durable recovery authority or production acceptance.
