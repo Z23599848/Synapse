@@ -45,3 +45,5 @@ SR-06a merged #36. SR-07a introduces optional restricted contact/route disclosur
 Current evidence checkpoint: SR-07a final head b52e270 passed 120/120 and all six workflows including four-tab Chromium 45985353042; merged #37 (76a9bea). see ../planning/P1-EXECUTION-STATUS.md for authoritative current status. No production policy adoption or anonymity guarantee.
 
 SR-07b candidate adds default node-lifetime inbound budgets independent of link churn, covering shared discovery dispatch and retaining bounded fingerprint counters; existing transport/subsystem caps remain. Local policy may tighten only. No global admission service or production fairness/identity assurance; quota exhaustion can deny legitimate work. See ../experiments/P1-DISCOVERY-RESOURCE-BUDGET.md.
+
+SR-07b initial 126/126 and six workflows on 77f0855 passed. Dedicated four-tab resource experiment pending. Admission design review (../security/P1-ADMISSION-REVIEW.md) recommends opt-in independently pinned local admission as next experiment; not a production decision.
