@@ -7,7 +7,7 @@ import {join,resolve} from "node:path";
 import {createServer} from "node:http";
 import {once} from "node:events";
 import {performance} from "node:perf_hooks";
-import {createIdentity} from "../../src/identity/identity.mjs";
+import {createIdentity,randomNonce} from "../../src/identity/identity.mjs";
 import {createRelease,verifyRelease} from "../../src/distribution/release.mjs";
 import {createMailbox} from "../support/rendezvous-mailbox.mjs";
 
@@ -68,6 +68,9 @@ async function tab(url,browserContextId){
 }
 const failover=process.argv.includes('--failover');
 let selectedRoutes=0;
+const coordinated=process.argv.includes('--coordinated');
+assert.ok(!(coordinated&&failover));
+let coordinatedResult=null;
 async function connect(a,b,origins){
  const m=await createMailbox({origins});
  try{
@@ -87,6 +90,36 @@ async function connect(a,b,origins){
   assert.deepEqual(result,[true,true]);
   const stats=m.stats();assert.ok(stats.offerSent&&stats.offerTaken&&stats.answerSent&&stats.answerTaken);
  }finally{await m.close()}
+ const rtt=await evaluate(a,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);return rtt;
+}
+async function coordinatedConnect(a,b,origins,plan){
+ // Existing independently provisioned authenticated connection is the control path.
+ await connect(a,b,origins);
+ for(const session of [a,b])await evaluate(session,`(()=>{r2.control=r2.peer;r2.remoteReport=null;r2.control.protocol.setDiscoveryHandler(w=>{if(r2.remoteReport!==null)throw Error("Duplicate report");r2.remoteReport=w});return true})()`);
+ const asymmetric=await createMailbox({origins,probeAvailable:role=>role==="offer"}),common=await createMailbox({origins});
+ try{
+  const prepare=(session,configs)=>evaluate(session,`(async()=>{const {prepareCoordinatedSelection}=await import('/src/discovery/rendezvous.mjs');r2.preflight=await prepareCoordinatedSelection(r2.identity,${JSON.stringify(configs)},{...${JSON.stringify(plan)},allow:()=>true});return JSON.parse(r2.preflight.report).body.available})()`);
+  const vectors=await Promise.all([prepare(a,[asymmetric.offer,common.offer]),prepare(b,[asymmetric.answer,common.answer])]);
+  assert.deepEqual(vectors,[[true,true],[false,true]]);
+  // No report or SDP copied by CDP. Each browser sends its signed report via WebRTC.
+  await Promise.all([a,b].map(s=>evaluate(s,"(()=>{r2.control.protocol.sendDiscovery(r2.preflight.report);return true})()")));
+  await Promise.all([a,b].map(s=>until(()=>evaluate(s,"typeof r2.remoteReport==='string'"),"signed report via authenticated control link",10000)));
+  const selected=await Promise.all([a,b].map(s=>evaluate(s,`(async()=>{const x=await r2.preflight.select(r2.remoteReport);r2.selected=x.mailbox;delete r2.preflight;delete r2.remoteReport;return x.index})()`)));
+  assert.deepEqual(selected,[1,1]);
+  for(const session of [a,b])await evaluate(session,`(()=>{r2.peer=new r2.PeerLab(r2.identity,r2.control.peerId);return true})()`);
+  const connected=await Promise.all([
+   evaluate(a,"r2.offerViaMailbox(r2.peer,r2.selected,{allow:()=>true}).then(()=>{delete r2.selected;return true})"),
+   evaluate(b,"r2.answerViaMailbox(r2.peer,r2.selected,{allow:()=>true}).then(()=>{delete r2.selected;return true})")
+  ]);
+  assert.deepEqual(connected,[true,true]);
+  const skipped=asymmetric.stats(),used=common.stats();
+  assert.equal(skipped.offerSent,false);assert.equal(skipped.answerSent,false);
+  assert.equal(skipped.requests,2);assert.ok(used.offerSent&&used.offerTaken&&used.answerSent&&used.answerTaken);
+  coordinatedResult={vectors,selected,skippedSDP:false,reportExchange:"authenticated-webrtc",controlPreprovisioned:true};
+ }finally{
+  await asymmetric.close();await common.close();
+  await Promise.all([a,b].map(s=>evaluate(s,"(()=>{r2.control.close();return r2.control.closed})()")));
+ }
  const rtt=await evaluate(a,"r2.peer.ping()");assert.ok(Number.isFinite(rtt)&&rtt>=0);return rtt;
 }
 async function init(s){
@@ -134,18 +167,18 @@ try{
   const C=await tab(alt+"/lab/webrtc/",browserContextId),c=C.sessionId;
   const negatives=await evaluate(c,`(async()=>{const {importRecovery}=await import('/src/discovery/returning.mjs');const w=${JSON.stringify(recovery)},t=${JSON.stringify(trust)},opts={allow:()=>true,isRevoked:()=>false};const reject=async(fn,pattern)=>{try{await fn();return false}catch(e){return pattern.test(e.message)}};const expired=await reject(()=>importRecovery(w,t,{...opts,now:Date.now()+60000}),/Expired/);const revoked=await reject(()=>importRecovery(w,t,{...opts,isRevoked:()=>true}),/revoked/);const broken=JSON.parse(w);const dna=JSON.parse(broken.dna);dna.chunks[0][1]="AAAA";broken.dna=JSON.stringify(dna);const tampered=await reject(()=>importRecovery(JSON.stringify(broken),t,opts),/Corrupt/);return {expired,revoked,tampered}})()`);
   assert.deepEqual(negatives,{expired:true,revoked:true,tampered:true});
-  const newId=await evaluate(c,`(async()=>{const {prepareManualReturn}=await import('/src/discovery/returning.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const x=await prepareManualReturn(${JSON.stringify(recovery)},${JSON.stringify(trust)},{allow:()=>true,isRevoked:()=>false});const {offerViaMailbox,answerViaMailbox,selectMailbox}=await import("/src/discovery/rendezvous.mjs");globalThis.r2={...x,DiscoveryNode,DNAReplica,offerViaMailbox,answerViaMailbox,selectMailbox};return x.identity.peerId})()`);
+  const newId=await evaluate(c,`(async()=>{const {prepareManualReturn}=await import('/src/discovery/returning.mjs');const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const x=await prepareManualReturn(${JSON.stringify(recovery)},${JSON.stringify(trust)},{allow:()=>true,isRevoked:()=>false});const {offerViaMailbox,answerViaMailbox,selectMailbox}=await import("/src/discovery/rendezvous.mjs");const {PeerLab}=await import("/src/transport/session.mjs");globalThis.r2={...x,PeerLab,DiscoveryNode,DNAReplica,offerViaMailbox,answerViaMailbox,selectMailbox};return x.identity.peerId})()`);
   assert.notEqual(newId,oldId);assert.notEqual(newId,bootstrapId);
   const noBootstrap=await evaluate(c,`(()=>{const n=new r2.DiscoveryNode(r2.identity);try{n.query(${JSON.stringify(bootstrapId)});return false}catch(e){return /bootstrap/.test(e.message)}finally{n.close()}})()`);
   assert.equal(noBootstrap,true);
   await evaluate(b,`(()=>{r2.peer=new r2.PeerLab(r2.identity,${JSON.stringify(newId)});return true})()`);
-  const rtt=await connect(c,b,[new URL(url).origin,alt]);await attach(c,bootstrapId,false);await attach(b,newId,true);
+  const rtt=coordinated?await coordinatedConnect(c,b,[new URL(url).origin,alt],{networkId:pin.networkId,offerPeer:newId,answerPeer:bootstrapId,round:randomNonce()}):await connect(c,b,[new URL(url).origin,alt]);await attach(c,bootstrapId,false);await attach(b,newId,true);
   await evaluate(b,"r2.replica.install(r2.bundle,r2.pin)");
   assert.equal(await evaluate(c,`r2.replica.replicate(${JSON.stringify(bootstrapId)},${JSON.stringify(pin)})`),pin.networkId);
   assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
   await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
   if(failover)assert.equal(selectedRoutes,2);
-  console.log(JSON.stringify({case:failover?"R7-route-failover":"R6-automatic-rendezvous",selectedRoutes,preflightOnly:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
+  console.log(JSON.stringify({case:coordinated?"SR05a-coordinated-preflight":failover?"R7-route-failover":"R6-automatic-rendezvous",coordinatedResult,controlStoppedBeforePing:coordinated,selectedRoutes,preflightOnly:true,physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:false,preprovisionedMailbox:true,mailboxStoppedBeforePing:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
   await cmd("Target.disposeBrowserContext",{browserContextId});
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{
