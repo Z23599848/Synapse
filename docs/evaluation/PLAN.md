@@ -22,3 +22,5 @@ P0: every requirement has verification method and a work mapping, decisions mark
 Evidence format: run ID, UTC timestamp, requirement/work IDs, commit, environment, commands, raw artifacts, measured values, expected vs actual, pass/fail/blocked, limitations and reviewer. Never commit private prompts/keys.
 
 P1-09a bounded identity experiment: explicit provision, pinned reopen, keypair proof, missing/corrupt/wrong pin denial, duplicate/concurrent provisioning, final consent and nonextractability. Identity unit tests use real WebCrypto and simulated storage; real Chromium must independently verify IndexedDB serialization, same-origin tab reopen, cross-origin isolation and concurrent add. See ../experiments/P1-IDENTITY-PERSISTENCE-DESIGN.md. No physical device-loss or migration acceptance.
+
+P1-09a initial unit evidence: 22/22 identity, 146/146 integration (includes identity), six workflows passed on 05ac019. Dedicated real IndexedDB experiment added, pending CI. P1-09b proposed isolated root-signed device authorization and proof-of-possession tests; no implementation or recovery acceptance yet.
