@@ -9,7 +9,7 @@ function eq(a,b){const x=Buffer.from(a??""),y=Buffer.from(b);return x.length===y
 export async function createMailbox({origins,ttlMs=60000,tls,acquire}){
  const offerToken=token(),answerToken=token(),expires=Date.now()+ttlMs;
  let offer=null,answer=null,offerSent=false,offerTaken=false,answerSent=false,answerTaken=false,requests=0;
- let grants=0;
+ const granted=new Set();let issuing=false;
  const handler=async(req,res)=>{
   const origin=req.headers.origin;if(origin&&origins.includes(origin)){res.setHeader("Access-Control-Allow-Origin",origin);res.setHeader("Vary","Origin")}
   res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
@@ -17,13 +17,15 @@ export async function createMailbox({origins,ttlMs=60000,tls,acquire}){
   if(origin&&!origins.includes(origin)){end(403);return}
   if(req.url==="/capability"&&tls&&typeof acquire==="function"){
    if(req.method==="OPTIONS"){res.setHeader("Access-Control-Allow-Methods","POST");res.setHeader("Access-Control-Allow-Headers","Content-Type");end(204);return}
-   if(req.method!=="POST"||Date.now()>=expires||grants>=1){end(403);return}
+   if(req.method!=="POST"||Date.now()>=expires||granted.size>=2||issuing){end(403);return}
    if(++requests>1000){end(429);return}
+   issuing=true;
    try{const chunks=[];let n=0;for await(const chunk of req){n+=chunk.length;if(n>16384){end(413);return}chunks.push(chunk)}
     const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if(!x||Object.keys(x).length!==2||typeof x.request!=="string"||typeof x.route!=="string"){end(400);return}
-    const grant=await acquire(x,offerToken);if(Date.now()>=expires||grants>=1){end(403);return}grants++;end(200,grant);
-   }catch{if(!res.headersSent)end(403)}return;
+    const role=JSON.parse(x.request)?.body?.role;if(!["offer","answer"].includes(role)||granted.has(role)){end(403);return}
+    const grant=await acquire(x,role==="offer"?offerToken:answerToken,role);if(Date.now()>=expires){end(403);return}granted.add(role);end(200,grant);
+   }catch{if(!res.headersSent)end(403)}finally{issuing=false}return;
   }
   if(req.url!=="/mailbox"){end(403);return}
   if(req.method==="OPTIONS"){res.setHeader("Access-Control-Allow-Methods","POST");res.setHeader("Access-Control-Allow-Headers","Authorization, Content-Type");end(204);return}
@@ -48,5 +50,5 @@ export async function createMailbox({origins,ttlMs=60000,tls,acquire}){
  const server=tls?createTLS(tls,handler):createServer(handler);
  const timer=setTimeout(()=>{offer=answer=null},ttlMs);timer.unref();
  server.listen(0,"127.0.0.1");await once(server,"listening");const url=(tls?"https":"http")+"://127.0.0.1:"+server.address().port+"/mailbox";
- return {offer:{url,token:offerToken},answer:{url,token:answerToken},stats:()=>({offerSent,offerTaken,answerSent,answerTaken,requests,grants}),close:async()=>{clearTimeout(timer);offer=answer=null;if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r))}}};
+ return {offer:{url,token:offerToken},answer:{url,token:answerToken},stats:()=>({offerSent,offerTaken,answerSent,answerTaken,requests,grants:granted.size}),close:async()=>{clearTimeout(timer);offer=answer=null;if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r))}}};
 }
