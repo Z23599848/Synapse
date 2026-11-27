@@ -1,5 +1,5 @@
 # P1 execution handoff — 2026-11-27
-Current: P1-08, R8 laboratory review passed; next R9 authorized capability acquisition design/experiment. Main contains merged #25–#27 (identity, transport, discovery); all subsequent G/R increments are in draft PR #28, not merged. Six workflows passed on tested code commit d47f4dc; documentation-only commits after it require their own CI confirmation. No production deployment or gate acceptance.
+Current: P1-08, R8 laboratory review passed; next R9 authorized capability acquisition design/experiment. Main contains merged #25–#28; owner authorized lab integration and GitHub confirmed merge dfdbdb91636c15551dd99b9b39d05392adcae95c. All six workflows on PR #28 head 1cf88c7 passed. Independent review and physical acceptance remain open. R9 work is on engineering/p1-authorized-route-capabilities. No production deployment or gate acceptance.
 | Work | Observed evidence | Outstanding |
 |---|---|---|
 | P1-01–05 | Local identity/transport; #25/#26 merged; repeated R1 5/5 | Heterogeneous devices, profile signing acceptance, independent review |
@@ -15,7 +15,7 @@ Current: P1-08, R8 laboratory review passed; next R9 authorized capability acqui
 | R6 | 45930433168 and 45930433172; automatic SDP, direct link after mailbox shutdown | Preprovisioned mailbox and pins required |
 | R7 | 45930674548; two route selections, 0.70 ms RTT, direct link and DNA | Asymmetric availability, mid-handshake failure |
 | R8 | 45931273471 (four unit cases), 45931350914 (three real Chromium tabs, origin off, two signed hints, withdrawal) | Hints not probed/authorized; remote cached hints expire, no global revocation |
-| R9 | Proposed next, not implemented | Bounded independently authorized acquisition of route capabilities; reject unauthorized/replayed/expired grants; real browser test |
+| R9 | Signed request/grant primitive and five unit tests implemented; CI pending | Confidential acquisition transport, provider-side mailbox provisioning, answer role and real browser integration remain open |
 | P1-09/10/11 | Open | Identity recovery, independent security/benchmark review and preliminary legal review |
 | P2–P5 | Not started | Roadmap gates unchanged |
 All runs above are lab evidence; physical hosts=1 for browser experiments. No issue closure. Preserve earlier failures: 45923719770, 45925804475, 45926535231, 45926772205, 45927712297 (4/5), 45927712195. Later successes do not erase failure evidence. See ../evaluation/runs/ and P1-KANBAN.md. Branch protection outstanding. No automatic trust, public deployment, or claim of zero infrastructure.
