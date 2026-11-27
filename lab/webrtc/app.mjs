@@ -9,7 +9,7 @@ function refresh(){
   $("offer").disabled=busy||!identity||!!lab;
   $("answer").disabled=busy||!identity||!!lab;
   $("accept").disabled=busy||lab?.state!=="waiting-answer";
-  $("ping").disabled=busy||lab?.state!=="ready";
+  $("ping").disabled=busy||document.hidden||lab?.state!=="ready";
   $("stats").disabled=busy||lab?.state!=="ready";
   $("peer").disabled=!!lab||busy;
 }
@@ -32,4 +32,4 @@ run("accept",async()=>lab.accept($("incoming").value));
 run("ping",async()=>lab.ping());
 run("stats",async current=>{const result=await lab.stats();if(current===epoch)$("result").textContent=JSON.stringify(result,null,2)});
 function close(){epoch++;lab?.close();lab=null;identity=null;busy=false;$("local").textContent="Not generated";for(const id of ["peer","incoming","outgoing"])$(id).value="";$("result").textContent="";status("Closed; generate a new identity for a new session");refresh()}
-$("close").addEventListener("click",close);document.addEventListener("visibilitychange",()=>{if(document.hidden&&lab)close()});window.addEventListener("pagehide",close);refresh();
+$("close").addEventListener("click",close);document.addEventListener("visibilitychange",refresh);window.addEventListener("pagehide",close);refresh();
