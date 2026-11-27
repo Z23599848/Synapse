@@ -42,4 +42,6 @@ SR-05b merged #35. SR-06a candidate hardens local recovery boundaries with live-
 
 SR-06a merged #36. SR-07a introduces optional restricted contact/route disclosure by independently configured local recipient policy; separate authentication from authorization to learn metadata. Explicit withdrawal is local and per-link, not remote erasure. Existing lab default remains unrestricted under earlier consent rules. See ../experiments/P1-METADATA-DISCLOSURE.md.
 
-Current evidence checkpoint: SR-07a initial head 761c8da passed 120/120 and all six existing workflows; dedicated real Chromium four-tab policy experiment is pending on PR #37. Main through #36; see ../planning/P1-EXECUTION-STATUS.md for authoritative current status. No production policy adoption or anonymity guarantee.
+Current evidence checkpoint: SR-07a final head b52e270 passed 120/120 and all six workflows including four-tab Chromium 45985353042; merged #37 (76a9bea). see ../planning/P1-EXECUTION-STATUS.md for authoritative current status. No production policy adoption or anonymity guarantee.
+
+SR-07b candidate adds default node-lifetime inbound budgets independent of link churn, covering shared discovery dispatch and retaining bounded fingerprint counters; existing transport/subsystem caps remain. Local policy may tighten only. No global admission service or production fairness/identity assurance; quota exhaustion can deny legitimate work. See ../experiments/P1-DISCOVERY-RESOURCE-BUDGET.md.
