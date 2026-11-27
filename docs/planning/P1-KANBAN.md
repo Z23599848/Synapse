@@ -11,9 +11,11 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | R6 automatic signaling | #3 #8 | 45930433172; preprovisioned mailbox/pins |
 | Review | R7 route fallback | #3 #8 | 45930674548; preflight only |
 | Review | R8 signed route discovery | #3 #8 | 45931273471 unit, 45931350914 real Chromium; no capability acquisition |
-| Ready for design | R9 authorized capability acquisition | #3 #8 | proposed next; consent, independent trust, expiry, replay and real-browser test |
+| Review | R9 authorized capability acquisition | #3 #8 | signed request/grant primitive; 80/80 unit tests 45931998829; HTTPS offer acquisition passed 45932344875; both-role HTTPS acquisition passed 45932732174; 82/82 unit tests 45932732183; independent provider and cold-start remain open |
 | Backlog | Asymmetric/mid-handshake failover and full cold start | #3 #8 | no claim of completed discovery |
 | Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design and review outstanding |
 | Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
-Current tested code d47f4dc: six workflows passed. PR #28 draft, unmerged. Historical outcomes in Git history and evaluation runs. See P1-EXECUTION-STATUS.md; do not close parent issues from partial evidence.
+PR #28 head 1cf88c7: six workflows passed; merged dfdbdb9. R9 unit evidence verified; full latest-head CI and integration remain open. Historical outcomes in Git history and evaluation runs. See P1-EXECUTION-STATUS.md; do not close parent issues from partial evidence.
+
+Security checkpoint: author self-review P1-SR-01–07 recorded in ../security/P1-PRELIMINARY-REVIEW.md; SR-01 fix 716a1be and regression b77b8b2 passed unit CI 45932929942 (83/83); browser CI pending. PR #29 remains unmerged until latest validation. Independent review not completed; physical C2–C7 remain deferred.

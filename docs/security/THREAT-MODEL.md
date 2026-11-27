@@ -14,3 +14,6 @@ Assets: private social content, identity keys, compute consent, model artifacts,
 | Supply-chain compromise | pin reviewed dependencies/models, signed releases, rollback | update and compromise drills |
 
 No custom cryptography or arbitrary remote execution. Data minimization; synthetic fixtures. Record residual risk, owner and verification in risk register. Public pilot blocked until critical issues resolved and reviewed.
+
+## P1 laboratory review checkpoint
+See [P1 preliminary security review](P1-PRELIMINARY-REVIEW.md) for identified authorization freshness, bearer lifetime, provider trust, replay persistence, routing and metadata risks. This is author self-review only; independent security assessment and physical evidence remain outstanding. No production approval.
