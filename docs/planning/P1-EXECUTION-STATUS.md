@@ -1,0 +1,8 @@
+# P1 execution handoff — 2026-11-27
+Source of truth: ROADMAP, P1-WORK-PLAN, issue map and actual PRs/runs. Current transport baseline commit 24a9b29 on draft PR #26, stacked on draft #25. Neither is merged. C1/C8 passed on dd8f347, evidence in docs/evaluation/runs/P1-C1-C8-45923175650.md. New transport unit workflow 45923563609 passed; browser benchmark workflow 45923563596 was in progress at status inspection. Do not infer a benchmark pass until observed.
+
+P1-01/02: candidate browser capability/identity design exists; physical heterogeneous browser and independent review outstanding. P1-03/04/05: lab implementation and unit/Chromium smoke evidence exist; parent issues remain open.
+P1-06: physical C2–C7 explicitly blocked/not run due to unavailable consenting physical devices, trusted reachable HTTPS origin, and authorized STUN/TURN infrastructure for assisted tests. Runbook and measurement tooling exist; no deployment performed. Same-host tests are not substitutes.
+P1-07: conditional desk design prepared in ADR-0004 and PEER-DISCOVERY-V0.md while blocker recorded; no implementation or gate pass. Review candidate transport and discovery security before coding.
+P1-08: not started; needs discovery evidence. P1-09: may be designed separately after identity review; no claim of completion. P1-10/11: review work outstanding.
+Next execution: inspect latest C1 benchmark CI; fix failures if present; secure physical test setup and run C2–C7; review #25/#26 and discovery design. Keep requirements unverified until acceptance evidence reviewed. No product release or external deployment. Branch policy remains outstanding.
