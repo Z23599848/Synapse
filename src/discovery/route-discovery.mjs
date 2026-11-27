@@ -4,7 +4,7 @@ import {check,exact,validId} from "./contacts.mjs";
 import {RouteCache,signRoute} from "./routes.mjs";
 const enc=new TextEncoder(),LIMIT=4;
 export class RouteDiscovery{
- constructor(node,networkId){check(!node.routeDiscovery,"Route discovery already enabled");this.node=node;this.cache=new RouteCache(networkId);this.seq=0;this.pending=new Map();this.closed=false;node.routeDiscovery=this}
+ constructor(node,networkId,{ledger}={}){check(!node.routeDiscovery,"Route discovery already enabled");this.node=node;this.cache=new RouteCache(networkId,{ledger});if(ledger!==undefined)ledger.assertScope(networkId,node.identity.peerId);this.seq=0;this.pending=new Map();this.closed=false;node.routeDiscovery=this}
  async advertise(endpoints,{allow=()=>false}={}){
   check(!this.closed&&Array.isArray(endpoints)&&(endpoints.length===0||allow()===true),"Route consent required");
   const seq=++this.seq,record=await signRoute(this.node.identity,{networkId:this.cache.networkId,seq,endpoints});
