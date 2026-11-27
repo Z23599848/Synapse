@@ -7,3 +7,5 @@ A proposed peer-to-peer social platform and cooperative AI inference network. Us
 Start with [AGENTS.md](AGENTS.md), [vision](docs/vision/CONOPS.md), [requirements](docs/requirements/REQUIREMENTS.md), [architecture](docs/architecture/ARCHITECTURE.md), [roadmap](ROADMAP.md), [evaluation](docs/evaluation/PLAN.md) and [backlog](docs/planning/BACKLOG.md). See [security](SECURITY.md) and [governance](GOVERNANCE.md).
 
 Private repository. No public release or licence selection has been authorized. Do not assume third-party code or model weights are redistributable.
+
+Merged PR #34 (07e5fad) verifies bilateral signed route preflight via an authenticated Chromium control path (99/99 tests, all six workflows). SR-05b bounded fresh-session retry is a laboratory candidate; explicit independent control path and preprovisioned routes remain required.
