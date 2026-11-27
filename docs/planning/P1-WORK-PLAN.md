@@ -1,0 +1,18 @@
+# P1 engineering work sequence (proposed)
+Parent issues are canonical; this is a finer-grained execution checklist, not an additional duplicate backlog. Dependencies and gate remain in registry and ROADMAP. Work below is design-ready, implementation waits for P0 gate review.
+
+| Task ID | Parent | Deliverable | Depends on | Acceptance |
+|---|---|---|---|---|
+| P1-01 | #4 ID-001 | Browser capability matrix, candidate identity suite | P0 | secure-context/key-generation capability on target browsers documented |
+| P1-02 | #4 ID-001 | Identity envelope and peer-ID spec + review | P1-01 | exact byte encoding, key pinning, replay and limits specified |
+| P1-03 | #4 ID-001 | Identity module and negative fixtures | P1-02 | sign/verify, tamper, wrong-key, expiry and replay tests pass with evidence |
+| P1-04 | #6 NET-001 | Local WebRTC signaling design | P1-02 | explicit offer/answer, ICE modes, authentication and dependency inventory |
+| P1-05 | #6 NET-001 | Bounded transport/ping experiment | P1-03, P1-04 | synthetic message exchange and fail-closed behavior |
+| P1-06 | #6 NET-001 | Two-device LAN/WAN experiments | P1-05 | C1–C7 executed or explicitly blocked; evidence recorded |
+| P1-07 | #8 NET-002 | Discovery design and cold-start comparison | P1-06 | bootstrap alternatives and reachability constraints documented |
+| P1-08 | #3 GOV-001 | Runtime dependency shutdown experiment | P1-07 | new/returning peer outcomes and every infrastructure dependency listed |
+| P1-09 | #5 ID-002 | Recovery and revocation design | P1-02 | name collision, key loss and recovery threat analysis |
+| P1-10 | #19 SEC-001 / #21 EVAL-001 | Security and benchmark review | P1-02, P1-06 | independent review, residual risks and reproducible records |
+| P1-11 | #23 LEGAL-001 | Preliminary consent, data and licence review | P0 | candidate obligations and questions recorded; final review after CMP-001 evidence |
+
+Cross-cutting SEC-001/EVAL-001 and preliminary legal research can begin before their final gate; no release sign-off implied. Do not close parent issues merely because this design is complete. Split into new issues only when ownership and interface boundaries justify it, keeping traceability current.
