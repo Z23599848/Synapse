@@ -44,3 +44,29 @@ export async function answerViaMailbox(peer,mailbox,{allow=()=>false}={}){
  check(await request(c,"answer",answer,allow,deadline)===null,"Unexpected mailbox response");return await ready(peer,allow,deadline);
  }catch(e){peer.close("Rendezvous failed");throw e}
 }
+
+// R7: select from an independently trusted ordered list before exposing SDP.
+// Availability is not peer authentication; PeerLab still verifies the pinned endpoint.
+export const ROUTE_LIMITS=Object.freeze({routes:4,probeMs:1500});
+export async function selectMailbox(routes,{allow=()=>false}={}){
+ check(typeof allow==="function"&&allow()===true,"Rendezvous consent required");
+ check(Array.isArray(routes)&&routes.length>=1&&routes.length<=ROUTE_LIMITS.routes,"Mailbox route budget");
+ const candidates=routes.map(config);
+ check(new Set(candidates.map(c=>c.url)).size===candidates.length,"Duplicate mailbox route");
+ const attempts=[];
+ for(let i=0;i<candidates.length;i++){
+  check(allow()===true,"Rendezvous consent required");const c=candidates[i];
+  let res;
+  try{
+   res=await fetch(c.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.token},body:JSON.stringify({action:"probe",wire:""}),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(ROUTE_LIMITS.probeMs)});
+  }catch{
+   check(allow()===true,"Rendezvous consent required");attempts.push({index:i,status:"unreachable"});continue;
+  }
+  check(allow()===true,"Rendezvous consent required");
+  if(res.status===204){attempts.push({index:i,status:"available"});return {mailbox:c,index:i,attempts}}
+  if(res.status===410||res.status===503){attempts.push({index:i,status:"unavailable"});continue}
+  await res.body?.cancel().catch(()=>{});
+  throw Error("Mailbox probe rejected ("+res.status+")");
+ }
+ throw Error("No reachable trusted mailbox");
+}
