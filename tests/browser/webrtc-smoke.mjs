@@ -118,6 +118,15 @@ try{
   await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);
   // D1: discover over a sparse topology, before establishing the third edge.
   for(const s of [a,b,c])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;m.discovery=new DiscoveryNode(m.identity);for(const [id,link] of Object.entries(m.links))m.discovery.attach(id,link.protocol);return true})()`);
+  // GOV-001 G1/G2: shut down the only application HTTP origin after code is loaded.
+  // The DevTools harness remains a local test controller, not a signaling service.
+  server.closeAllConnections();
+  await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+  await assert.rejects(fetch(url,{signal:AbortSignal.timeout(3000),cache:"no-store"}));
+  const emptyBootstrap=await evaluate(a,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;const n=new DiscoveryNode(m.identity);try{n.query(${JSON.stringify(ids[1])});return false}catch(e){return /bootstrap/.test(e.message)}finally{n.close()}})()`);
+  assert.equal(emptyBootstrap,true);
+  assert.ok(Number.isFinite(await ping(a,ids[1])));
+  console.log(JSON.stringify({case:"G1-origin-off",physicalHosts:1,originStopped:true,freshOriginFetchFailed:true,loadedNoBootstrapFailed:true,existingLinkAlive:true}));
   assert.equal(await evaluate(a,`!!globalThis.meshLab.links[${JSON.stringify(ids[2])}]`),false);
   await evaluate(c,"globalThis.meshLab.discovery.advertise(true)");
   await until(()=>evaluate(b,`!!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B learns consented C record");
@@ -130,12 +139,12 @@ try{
   await until(()=>evaluate(c,`globalThis.meshLab.intro.direct.get(${JSON.stringify(ids[0])})?.state==="ready"`),"automatic C-A ready",40000);
   await evaluate(c,`globalThis.meshLab.links[${JSON.stringify(ids[0])}]=globalThis.meshLab.intro.direct.get(${JSON.stringify(ids[0])});true`);
   const autoRTT=await ping(a,ids[2]);assert.ok(Number.isFinite(autoRTT)&&autoRTT>=0);
-  console.log(JSON.stringify({case:"D2",physicalHosts:1,tabs:3,initialEdges:2,automaticDirectConnection:true,endpointPinsApproved:true,manualSDPAfterBootstrap:false,directRTTms:autoRTT}));
+  console.log(JSON.stringify({case:"D2",physicalHosts:1,tabs:3,initialEdges:2,automaticDirectConnection:true,endpointPinsApproved:true,manualSDPAfterBootstrap:false,directRTTms:autoRTT,originStopped:true}));
   await evaluate(c,"globalThis.meshLab.discovery.advertise(false)");
   await until(()=>evaluate(b,`!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B processes withdrawal");
   assert.deepEqual(await evaluate(a,`globalThis.meshLab.discovery.query(${JSON.stringify(ids[1])})`),[]);
   for(const s of [a,b,c])await evaluate(s,"globalThis.meshLab.discovery.close();true");
-  console.log(JSON.stringify({case:"D1-D7-subset",physicalHosts:1,tabs:3,initialEdges:2,discoveredViaNeighbor:true,withdrawalStopsAdvertisement:true,automaticDirectConnection:false}));
+  console.log(JSON.stringify({case:"D1-D7-subset",physicalHosts:1,tabs:3,initialEdges:2,discoveredViaNeighbor:true,withdrawalStopsAdvertisement:true,automaticDirectConnection:true}));
   // A-C already established through the introduction protocol above.
   const edges={AB:await ping(a,ids[1]),BC:await ping(b,ids[2]),AC:await ping(a,ids[2])};
   assert.ok(Object.values(edges).every(n=>Number.isFinite(n)&&n>=0));
@@ -150,5 +159,5 @@ try{
 finally{
   ws?.close();for(const p of pending.values())clearTimeout(p.timer);
   chrome?.kill();if(chrome&&chrome.exitCode===null)await Promise.race([once(chrome,"exit").catch(()=>{}),pause(2000)]);
-  server.closeAllConnections();await new Promise(r=>server.close(r));await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:200}).catch(()=>{});
+  if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:200}).catch(()=>{});
 }
