@@ -65,3 +65,31 @@ test("persistent disconnect closes after bounded grace; failed closes immediatel
  await new Promise(r=>setTimeout(r,40));assert.equal(x.closed,true);assert.match(x.diagnostics().closeReason,/grace expired/);
  y.pc.connectionState="failed";y.pc.dispatchEvent(new Event("connectionstatechange"));assert.equal(y.closed,true);
 });
+
+test("responder open first does not send HELLO before initiator can receive",async t=>{
+  const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();
+  const x=new LabChannel(a,session,{initiator:true}),y=new LabChannel(b,session,{initiator:false});
+  t.after(()=>{x.close();y.close()});
+  b.open();await tick();assert.equal(b.sent.length,0);assert.equal(y.ready,false);
+  a.open();await tick();assert.ok(x.ready&&y.ready);assert.equal(a.sent.length,1);assert.equal(b.sent.length,1);
+  assert.ok(await x.ping()>=0);
+});
+test("open state without open event is observed within bounded handshake",async t=>{
+  const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();
+  const trace=[];
+  const x=new LabChannel(a,session,{initiator:true,onHandshake:e=>trace.push(e)}),y=new LabChannel(b,session,{initiator:false});
+  t.after(()=>{x.close();y.close()});
+  b.open();a.readyState="open";
+  const deadline=performance.now()+1000;
+  while(!x.ready&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+  assert.ok(x.ready&&y.ready);assert.deepEqual(trace,["hello-sent","hello-received"]);
+  assert.equal(a.sent.length,1);assert.equal(b.sent.length,1);
+  a.dispatchEvent(new Event("open"));assert.equal(a.sent.length,1);
+});
+test("responder receiving HELLO before open waits for usable channel",async t=>{
+  const a=new Channel(),session=randomNonce(),x=new LabChannel(a,session,{initiator:false});
+  t.after(()=>x.close());
+  a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"HELLO",session,seq:1,nonce:randomNonce()})}));
+  assert.equal(a.sent.length,0);assert.equal(x.ready,false);assert.throws(()=>x.ping());
+  a.open();assert.ok(x.ready);assert.equal(a.sent.length,1);
+});
