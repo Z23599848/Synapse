@@ -28,3 +28,5 @@ P1-09a initial unit evidence: 22/22 identity, 146/146 integration (includes iden
 P1-09a final actual IndexedDB Chromium 46001513537 and all six workflows passed; merged #41. P1-09b isolated device certificate/proof candidate: verify root pin, scope, canonical fields, time, one-shot challenge, replacement device, consent, tamper and key substitution with actual WebCrypto; dedicated independent-context Chromium after unit CI. No full recovery or transport acceptance.
 
 P1-09b initial actual WebCrypto tests passed: identity 30/30, integration 154/154 including identity, six workflows on e1b587a. Dedicated four-context Chromium pending. P1-09c.1 proposal adds signed withdrawal, monotonic durable ledger, stale/equal-conflict rejection, local reauthorization and proof-time rechecks; no implementation or global revocation acceptance yet.
+
+P1-09b final-head browser failed 46004815679 (test harness seq reference), fixed; retry pending. P1-09c.1 dependent implementation eight actual WebCrypto/simulated storage cases pending CI; dedicated actual IndexedDB close/reopen, concurrent conflict and proof-time withdrawal remain required before merge. No parent closure.
