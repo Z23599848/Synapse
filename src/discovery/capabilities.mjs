@@ -32,11 +32,12 @@ async function boundRoute(b,routeWire,now){
  return route;
 }
 export function capabilityReplay(){return new ReplayGuard(CAP_LIMITS.replay)}
-export async function createCapabilityRequest(identity,routeWire,{networkId,target,endpoint,role="offer",allow=()=>false,now=Date.now()}){
+export async function createCapabilityRequest(identity,routeWire,{networkId,target,endpoint,role="offer",allow=()=>false,now,clock=Date.now}){
+ const readTime=now===undefined?clock:()=>now;now=readTime();
  const route=await verifyRoute(routeWire,networkId,now);
  const b={v:1,networkId,requester:identity.peerId,target,role,routeHash:route.hash,endpoint,nonce:randomNonce(),issued:now,expires:Math.min(now+CAP_LIMITS.ttl,route.body.expires)};
  await boundRoute(b,routeWire,now);allowed(allow,b);
- return signed(identity,b,reqBytes);
+ const wire=await signed(identity,b,reqBytes);lifetime(b,readTime());allowed(allow,b);return wire;
 }
 async function verifiedRequest(wire,routeWire,now){
  const e=envelope(wire,REQUEST),b=e.body;await boundRoute(b,routeWire,now);await signature(e,b.requester,reqBytes);return b;
@@ -45,18 +46,21 @@ async function verifiedRequest(wire,routeWire,now){
 export async function issueCapability(issuer,requestWire,routeWire,{allow=()=>false,mint,replay,clock=Date.now}={}){
  const now=clock(),b=await verifiedRequest(requestWire,routeWire,now);allowed(allow,b);
  check(replay instanceof ReplayGuard&&typeof mint==="function","Issuer replay guard and mint required");
- replay.consume(b.requester,b.nonce,b.expires,now);
+ const verifiedAt=clock();lifetime(b,verifiedAt);allowed(allow,b);
+ replay.consume(b.requester,b.nonce,b.expires,verifiedAt);
  const token=await mint(Object.freeze({...b}));decode64(token,32);
  const issued=clock();await boundRoute(b,routeWire,issued);allowed(allow,b);
- return signed(issuer,{v:1,issuer:issuer.peerId,requestHash:await digest(reqBytes(b)),role:b.role,token,issued,expires:Math.min(issued+CAP_LIMITS.ttl,b.expires)},grantBytes);
+ const g={v:1,issuer:issuer.peerId,requestHash:await digest(reqBytes(b)),role:b.role,token,issued,expires:Math.min(issued+CAP_LIMITS.ttl,b.expires)};
+ const wire=await signed(issuer,g,grantBytes);lifetime(g,clock());allowed(allow,b);return wire;
 }
-export async function redeemCapability(grantWire,requestWire,routeWire,{issuer,requester,allow=()=>false,replay,now=Date.now()}={}){
+export async function redeemCapability(grantWire,requestWire,routeWire,{issuer,requester,allow=()=>false,replay,now,clock=Date.now()}={}){
+ const readTime=now===undefined?clock:()=>now;now=readTime();
  validId(issuer);validId(requester);
  const b=await verifiedRequest(requestWire,routeWire,now);check(b.requester===requester,"Wrong capability recipient");allowed(allow,b);
  const e=envelope(grantWire,GRANT),g=e.body;
  check(g.issuer===issuer&&g.role===b.role&&g.requestHash===await digest(reqBytes(b)),"Capability grant binding mismatch");
  lifetime(g,now);check(g.expires<=b.expires&&g.issued>=b.issued,"Capability grant lifetime mismatch");decode64(g.token,32);
  await signature(e,issuer,grantBytes);allowed(allow,b);
- check(replay instanceof ReplayGuard,"Client replay guard required");replay.consume(issuer,b.nonce,g.expires,now);
+ check(replay instanceof ReplayGuard,"Client replay guard required");const verifiedAt=readTime();lifetime(b,verifiedAt);lifetime(g,verifiedAt);replay.consume(issuer,b.nonce,g.expires,verifiedAt);
  return {url:b.endpoint,token:g.token};
 }
