@@ -6,9 +6,10 @@ Versioned view, not a native GitHub Projects board. Canonical parent issues and 
 | Deferred | P1-06 physical C2–C7 | #6 | owner deferred, runbook retained |
 | Review | P1-07 discovery | #8 | merged #27, D1/D2 lab; remaining D4, WAN, bootstrap |
 | Review | G1/G2 origin shutdown | #3 | 45925149083 passed, loaded sessions only |
-| Blocked | G3 real browser DNA | #3 #6 | 45925804475 failed, subsequent browser failures retained |
+| Review / unstable | G3 real browser DNA | #3 #6 | 45926745374 passed; 45926772205 failed at mesh readiness |
 | Review | G4/G4.2 placement/repair | #3 | 47 unit tests passed 45926535227; simulated links |
-| In progress | G5 persistent DNA | #3 | lab storage implementation; CI pending |
+| Review | G5 persistent DNA | #3 | 49 unit tests and Chromium 45926770709 passed; no device reboot/origin loss |
+| In progress | WebRTC reliability | #6 | transient disconnect candidate fix, redacted diagnostics, repeated browser runs |
 | Ready after prerequisite review | P1-09 identity recovery/revocation | #5 | design only; independent review needed |
 | Backlog | P1-10 security/benchmark | #19 #21 | independent review, physical evidence |
 | Backlog | P1-11 legal | #23 | preliminary review |

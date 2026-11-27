@@ -1,7 +1,7 @@
 // P1 lab transport; synthetic messages only. No automatic discovery or relay.
 import {randomNonce, signSignal, verifySignal, ReplayGuard, signedBytes, digest} from "../identity/identity.mjs";
 const enc = new TextEncoder();
-export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000});
+export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000,disconnectGraceMs:5000});
 const PEER = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 function requireThat(ok, message) { if (!ok) throw Error(message); }
@@ -115,23 +115,51 @@ function waitForIce(pc) {
   });
 }
 export class PeerLab {
-  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, pcFactory=config=>new RTCPeerConnection(config)}={}) {
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config)}={}) {
     requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
     this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
     this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
-    this.pc.addEventListener("connectionstatechange",()=>{
-      if(["failed","closed","disconnected"].includes(this.pc.connectionState))this.close("Peer "+this.pc.connectionState);
-    });
+    requireThat(Number.isInteger(disconnectGraceMs)&&disconnectGraceMs>=1&&disconnectGraceMs<=10000,"Invalid disconnect grace");
+    this.disconnectGraceMs=disconnectGraceMs;this.disconnectTimer=null;this.events=[];this.closeReason=null;
+    this.onConnection=()=>this.connectionChanged();
+    this.onIce=()=>this.record("ice");
+    this.pc.addEventListener("connectionstatechange",this.onConnection);
+    this.pc.addEventListener("iceconnectionstatechange",this.onIce);
+    this.pc.addEventListener("icegatheringstatechange",this.onIce);
+    this.record("created");
     this.pc.addEventListener("datachannel",e=>{
       if(this.channel||this.role!=="answer"||e.channel.label!=="synapse-p1"||!e.channel.ordered||e.channel.maxRetransmits!==null||e.channel.maxPacketLifeTime!==null){e.channel.close();this.close("Unexpected channel");return}
       this.attach(e.channel);
     });
   }
-  attach(c){this.channel=c;this.activate()}
+  record(event){
+    // Fixed state names only, never SDP, candidate addresses or peer IDs.
+    const allowed=(v,values)=>values.includes(v)?v:null;
+    this.events.push({event,ms:Math.round(performance.now()-this.startedAt),
+      connection:allowed(this.pc.connectionState,["new","connecting","connected","disconnected","failed","closed"]),
+      ice:allowed(this.pc.iceConnectionState,["new","checking","connected","completed","disconnected","failed","closed"]),
+      gathering:allowed(this.pc.iceGatheringState,["new","gathering","complete"]),
+      channel:allowed(this.channel?.readyState,["connecting","open","closing","closed"])});
+    if(this.events.length>32)this.events.shift();
+  }
+  diagnostics(){return {state:this.state,closeReason:this.closeReason,events:this.events.map(e=>({...e}))}}
+  connectionChanged(){
+    if(this.closed)return;
+    this.record("connection");
+    const state=this.pc.connectionState;
+    if(state==="failed"||state==="closed"){this.close("Peer "+state);return}
+    if(state==="disconnected"){
+      if(this.disconnectTimer===null)this.disconnectTimer=setTimeout(()=>{
+        this.disconnectTimer=null;
+        if(!this.closed&&this.pc.connectionState==="disconnected")this.close("Peer disconnect grace expired");
+      },this.disconnectGraceMs);
+    }else{clearTimeout(this.disconnectTimer);this.disconnectTimer=null}
+  }
+  attach(c){this.channel=c;this.record("channel-attached");this.activate()}
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
     this.protocol=new LabChannel(this.channel,this.session,{maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
-      if(s==="ready"){this.state="ready";this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
+      if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
   }
   ensureLive(){requireThat(!this.closed,"Session closed")}
@@ -183,7 +211,8 @@ export class PeerLab {
   }
   close(reason="Closed"){
     if(this.closed)return;
-    this.closed=true;this.state="closed";clearTimeout(this.setupTimer);
+    this.closed=true;this.state="closed";this.closeReason=reason;this.record("closing");clearTimeout(this.setupTimer);clearTimeout(this.disconnectTimer);this.disconnectTimer=null;
+    this.pc.removeEventListener("connectionstatechange",this.onConnection);this.pc.removeEventListener("iceconnectionstatechange",this.onIce);this.pc.removeEventListener("icegatheringstatechange",this.onIce);
     if(this.protocol)this.protocol.close(reason);else try{this.channel?.close()}catch{}
     try{this.pc.close()}catch{}this.onStatus(reason);
   }

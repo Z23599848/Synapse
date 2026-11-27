@@ -50,3 +50,18 @@ test("answer acceptance installs protocol before remote description may trigger 
   pc.setRemoteDescription=async d=>{assert.ok(x.verified&&x.protocol);assert.equal(x.state,"connecting");await original(d)};
   await x.accept(answer);assert.equal(pc.remoteCalls,1);
 });
+
+test("temporary disconnected state recovers without closing authenticated transport",async t=>{
+ const a=await createIdentity(),b=await createIdentity(),pc=new PC(),x=new PeerLab(a,b.peerId,{pcFactory:()=>pc,disconnectGraceMs:25});t.after(()=>x.close());
+ pc.connectionState="disconnected";pc.dispatchEvent(new Event("connectionstatechange"));assert.equal(x.closed,false);
+ pc.connectionState="connected";pc.dispatchEvent(new Event("connectionstatechange"));
+ await new Promise(r=>setTimeout(r,45));assert.equal(x.closed,false);assert.equal(x.disconnectTimer,null);
+ assert.equal(x.diagnostics().events.at(-1).connection,"connected");
+});
+test("persistent disconnect closes after bounded grace; failed closes immediately",async t=>{
+ const a=await createIdentity(),b=await createIdentity();
+ const x=new PeerLab(a,b.peerId,{pcFactory:()=>new PC(),disconnectGraceMs:10}),y=new PeerLab(a,b.peerId,{pcFactory:()=>new PC(),disconnectGraceMs:1000});t.after(()=>{x.close();y.close()});
+ x.pc.connectionState="disconnected";x.pc.dispatchEvent(new Event("connectionstatechange"));
+ await new Promise(r=>setTimeout(r,40));assert.equal(x.closed,true);assert.match(x.diagnostics().closeReason,/grace expired/);
+ y.pc.connectionState="failed";y.pc.dispatchEvent(new Event("connectionstatechange"));assert.equal(y.closed,true);
+});

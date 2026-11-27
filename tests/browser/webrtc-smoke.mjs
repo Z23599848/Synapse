@@ -81,7 +81,8 @@ try{
   } catch(e) {
     // Only UI state, never SDP, fingerprints or credentials.
     const states=await Promise.allSettled([read(a,"status"),read(b,"status")]);
-    console.error(JSON.stringify({case:"C1",phase:"handshake",peerStates:states.map(s=>s.status==="fulfilled"?String(s.value).slice(0,160):"unavailable")}));
+    const traces=await Promise.allSettled([a,b].map(s=>evaluate(s,"import('/lab/webrtc/app.mjs').then(m=>m.transportDiagnostics())")));
+    console.error(JSON.stringify({case:"C1",phase:"handshake",peerStates:states.map(s=>s.status==="fulfilled"?String(s.value).slice(0,160):"unavailable"),traces:traces.map(s=>s.status==="fulfilled"?s.value:null)}));
     throw e;
   }
   await cmd("Target.activateTarget",{targetId:A.targetId});
@@ -112,7 +113,12 @@ try{
     const offer=await evaluate(left,`(async()=>{const m=globalThis.meshLab;const id=${JSON.stringify(ri)};m.links[id]=new m.PeerLab(m.identity,id);return m.links[id].offer()})()`);
     const answer=await evaluate(right,`(async()=>{const m=globalThis.meshLab;const id=${JSON.stringify(li)};m.links[id]=new m.PeerLab(m.identity,id);return m.links[id].answer(${JSON.stringify(offer)})})()`);
     await evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].accept(${JSON.stringify(answer)})`);
+    try{
     await until(async()=>await evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].state==='ready'`)&&await evaluate(right,`globalThis.meshLab.links[${JSON.stringify(li)}].state==='ready'`),"mesh edge ready",40000);
+    }catch(e){
+      const traces=await Promise.allSettled([evaluate(left,`globalThis.meshLab.links[${JSON.stringify(ri)}].diagnostics()`),evaluate(right,`globalThis.meshLab.links[${JSON.stringify(li)}].diagnostics()`)]);
+      console.error(JSON.stringify({case:"mesh-edge-failure",traces:traces.map(s=>s.status==="fulfilled"?s.value:null)}));throw e;
+    }
   }
   const ping=async(s,id)=>evaluate(s,`globalThis.meshLab.links[${JSON.stringify(id)}].ping()`);
   await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);

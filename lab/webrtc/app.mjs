@@ -4,6 +4,8 @@ import {summarize,iceConfig,measure} from "../../src/transport/benchmark.mjs";
 const $=id=>document.getElementById(id);
 let identity=null,lab=null,busy=false,epoch=0;
 const status=s=>{$("status").textContent=s};
+// Redacted diagnostics accessible to the local test harness, no addresses or SDP.
+export function transportDiagnostics(){return lab?.diagnostics()??null}
 function refresh(){
   for(const id of ["identity","offer","answer","accept","ping","stats"])$(id).disabled=busy;
   $("identity").disabled=busy||!!lab;
