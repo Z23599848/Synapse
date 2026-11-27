@@ -17,6 +17,10 @@ export function parseFrame(wire, session, nextSeq) {
   return f;
 }
 
+// Private provenance of channels created after verified signed signaling.
+const authenticatedBindings=new WeakMap();
+export function authenticatedPeerBinding(link){return link?.ready&&!link.closed?authenticatedBindings.get(link)??null:null}
+
 // Reliable ordered channel protocol. Start only after verified signaling.
 export class LabChannel {
   constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}}={}) {
@@ -163,6 +167,7 @@ export class PeerLab {
     this.protocol=new LabChannel(this.channel,this.session,{initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
       if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
+    authenticatedBindings.set(this.protocol,Object.freeze({local:this.identity.peerId,peerId:this.peerId}));
   }
   ensureLive(){requireThat(!this.closed,"Session closed")}
   async makeWire(role,sdp,offerDigest){
