@@ -17,3 +17,4 @@ jobs:
           persist-credentials: false
       - run: node --version && google-chrome --version
       - run: node tests/browser/webrtc-reliability.mjs
+      - run: node tests/browser/returning-client-smoke.mjs
