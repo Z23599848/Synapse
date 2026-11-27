@@ -3,7 +3,7 @@ import {digest,encode64,decode64,randomNonce,ReplayGuard} from "../identity/iden
 import {check,exact,validId} from "./contacts.mjs";
 import {verifyRoute} from "./routes.mjs";
 const enc=new TextEncoder(),alg={name:"ECDSA",hash:"SHA-256"};
-const REQUEST=["v","networkId","requester","target","routeHash","endpoint","nonce","issued","expires"];
+const REQUEST=["v","networkId","requester","target","role","routeHash","endpoint","nonce","issued","expires"];
 const GRANT=["v","issuer","requestHash","role","token","issued","expires"];
 export const CAP_LIMITS=Object.freeze({ttl:15000,wire:2048,replay:64});
 const bytes=(domain,fields,b)=>enc.encode(JSON.stringify([domain,...fields.map(k=>b[k])]));
@@ -26,35 +26,35 @@ async function signature(e,id,canonical){
 function allowed(policy,b){check(typeof policy==="function"&&policy(Object.freeze({...b}))===true,"Capability authorization denied")}
 async function boundRoute(b,routeWire,now){
  for(const x of [b.networkId,b.requester,b.target,b.routeHash])validId(x);
- check(b.requester!==b.target,"Invalid capability parties");decode64(b.nonce,16);lifetime(b,now);
+ check(b.requester!==b.target&&["offer","answer"].includes(b.role),"Invalid capability parties or role");decode64(b.nonce,16);lifetime(b,now);
  const route=await verifyRoute(routeWire,b.networkId,now);
- check(route.body.peerId===b.target&&route.hash===b.routeHash&&route.body.endpoints.includes(b.endpoint)&&b.expires<=route.body.expires,"Capability route mismatch");
+ check(route.body.peerId===(b.role==="offer"?b.target:b.requester)&&route.hash===b.routeHash&&route.body.endpoints.includes(b.endpoint)&&b.expires<=route.body.expires,"Capability route mismatch");
  return route;
 }
 export function capabilityReplay(){return new ReplayGuard(CAP_LIMITS.replay)}
-export async function createCapabilityRequest(identity,routeWire,{networkId,target,endpoint,allow=()=>false,now=Date.now()}){
+export async function createCapabilityRequest(identity,routeWire,{networkId,target,endpoint,role="offer",allow=()=>false,now=Date.now()}){
  const route=await verifyRoute(routeWire,networkId,now);
- const b={v:1,networkId,requester:identity.peerId,target,routeHash:route.hash,endpoint,nonce:randomNonce(),issued:now,expires:Math.min(now+CAP_LIMITS.ttl,route.body.expires)};
+ const b={v:1,networkId,requester:identity.peerId,target,role,routeHash:route.hash,endpoint,nonce:randomNonce(),issued:now,expires:Math.min(now+CAP_LIMITS.ttl,route.body.expires)};
  await boundRoute(b,routeWire,now);allowed(allow,b);
  return signed(identity,b,reqBytes);
 }
 async function verifiedRequest(wire,routeWire,now){
  const e=envelope(wire,REQUEST),b=e.body;await boundRoute(b,routeWire,now);await signature(e,b.requester,reqBytes);return b;
 }
-// mint must return a fresh offer-role mailbox token from an independently approved provider.
+// mint must return a fresh token for the signed request role from an independently approved provider.
 export async function issueCapability(issuer,requestWire,routeWire,{allow=()=>false,mint,replay,clock=Date.now}={}){
  const now=clock(),b=await verifiedRequest(requestWire,routeWire,now);allowed(allow,b);
  check(replay instanceof ReplayGuard&&typeof mint==="function","Issuer replay guard and mint required");
  replay.consume(b.requester,b.nonce,b.expires,now);
  const token=await mint(Object.freeze({...b}));decode64(token,32);
  const issued=clock();await boundRoute(b,routeWire,issued);allowed(allow,b);
- return signed(issuer,{v:1,issuer:issuer.peerId,requestHash:await digest(reqBytes(b)),role:"offer",token,issued,expires:Math.min(issued+CAP_LIMITS.ttl,b.expires)},grantBytes);
+ return signed(issuer,{v:1,issuer:issuer.peerId,requestHash:await digest(reqBytes(b)),role:b.role,token,issued,expires:Math.min(issued+CAP_LIMITS.ttl,b.expires)},grantBytes);
 }
 export async function redeemCapability(grantWire,requestWire,routeWire,{issuer,requester,allow=()=>false,replay,now=Date.now()}={}){
  validId(issuer);validId(requester);
  const b=await verifiedRequest(requestWire,routeWire,now);check(b.requester===requester,"Wrong capability recipient");allowed(allow,b);
  const e=envelope(grantWire,GRANT),g=e.body;
- check(g.issuer===issuer&&g.role==="offer"&&g.requestHash===await digest(reqBytes(b)),"Capability grant binding mismatch");
+ check(g.issuer===issuer&&g.role===b.role&&g.requestHash===await digest(reqBytes(b)),"Capability grant binding mismatch");
  lifetime(g,now);check(g.expires<=b.expires&&g.issued>=b.issued,"Capability grant lifetime mismatch");decode64(g.token,32);
  await signature(e,issuer,grantBytes);allowed(allow,b);
  check(replay instanceof ReplayGuard,"Client replay guard required");replay.consume(issuer,b.nonce,g.expires,now);
