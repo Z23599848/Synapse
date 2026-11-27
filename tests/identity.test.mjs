@@ -1,4 +1,4 @@
-import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS} from "../src/identity/delegation.mjs";
+import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS,issueDeviceWithdrawal,openPersistentDeviceLedger,DEVICE_LEDGER_LIMITS} from "../src/identity/delegation.mjs";
 import {provisionPersistentIdentity,openPersistentIdentity} from "../src/identity/persistent.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -231,4 +231,133 @@ test("device authorization validates configuration and bounds all wire envelopes
  const v=await prepareDeviceVerifier(certificate,options);
  await assert.rejects(proveDeviceAuthorization(device,certificate,"x".repeat(DEVICE_LIMITS.challengeWire+1),options),/wire limit/);
  await assert.rejects(v.verify("x".repeat(DEVICE_LIMITS.proofWire+1)),/wire limit/);
+});
+
+// Simulated strict transactions; actual IndexedDB concurrency is a separate browser gate.
+function deviceLedgerStorage(){
+ const state={exists:false,rows:new Map(),writes:0};let tail=Promise.resolve();
+ const factory={open(){const req={};queueMicrotask(()=>{
+  let upgradeAborted=false;
+  const db={version:1,objectStoreNames:{get length(){return state.exists?1:0},contains:k=>state.exists&&k==="scopes"},close(){},createObjectStore(){state.exists=true},
+   transaction(name,mode,options){
+    assert.equal(name,"scopes");assert.equal(mode,"readwrite");assert.equal(options.durability,"strict");
+    let aborted=false,staged,finish;const previous=tail;tail=new Promise(r=>{finish=r});
+    const tx={durability:"strict",abort(){if(aborted)return;aborted=true;queueMicrotask(()=>{tx.onabort?.();finish()})},
+     objectStore(){return {get(key){const req={};previous.then(()=>{
+      if(aborted)return;
+      req.result=structuredClone(state.rows.get(key));req.onsuccess?.();
+      if(!aborted){if(staged){state.rows.set(staged[0],structuredClone(staged[1]));state.writes++}tx.oncomplete?.();finish()}
+     });return req},put(value,key){staged=[key,value]}}}};
+    return tx;
+   }};
+  req.result=db;req.transaction={abort(){upgradeAborted=true;req.error=Error("upgrade aborted")}};
+  if(!state.exists)req.onupgradeneeded?.();
+  if(upgradeAborted)req.onerror?.();else req.onsuccess?.();
+ });return req}};return {factory,state};
+}
+async function ledgerFixture(t){
+ const f=await delegationFixture(),{factory,state}=deviceLedgerStorage();
+ const config={rootPeerId:f.root.peerId,verifierPeerId:f.verifier.peerId,factory,allow:()=>true};
+ const open=provision=>openPersistentDeviceLedger({...config,provision});
+ const ledger=await open(true);t.after(()=>ledger.close());
+ const withdraw=(seq,extra={})=>issueDeviceWithdrawal(f.root,{devicePeerId:f.device.peerId,scope:delegationScope,seq,allow:()=>true,clock:f.options.clock,...extra});
+ return {...f,factory,state,config,open,ledger,withdraw};
+}
+test("device ledger requires explicit provision and exact observed authorization",async t=>{
+ const f=await ledgerFixture(t);
+ await assert.rejects(f.open(true),/already provisioned/);
+ await assert.rejects(f.ledger.assertCurrent(f.certificate,f.options),/not current/);
+ await assert.rejects(prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger}),/not current/);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ assert.equal((await f.ledger.assertCurrent(f.certificate,f.options)).body.device,f.device.peerId);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ const v=await prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger});
+ assert.equal((await v.verify(await proveDeviceAuthorization(f.device,f.certificate,v.challenge,f.options))).device,f.device.peerId);
+});
+test("signed withdrawal survives expiry and reopen, and higher authorization explicitly reauthorizes",async t=>{
+ const f=await ledgerFixture(t);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ const w=await f.withdraw(2);
+ await f.ledger.observeWithdrawal(w,f.options);await f.ledger.observeWithdrawal(w,f.options);
+ await assert.rejects(f.ledger.observeAuthorization(f.certificate,f.options),/Stale/);
+ f.ledger.close();f.advance(DEVICE_LIMITS.certificateMs+1);
+ const l=await f.open(false);t.after(()=>l.close());
+ const stale=await f.issue(f.device,{seq:1});
+ await assert.rejects(l.observeAuthorization(stale,f.options),/Stale/);
+ const equal=await f.issue(f.device,{seq:2});
+ await assert.rejects(l.observeAuthorization(equal,f.options),/Conflicting/);
+ const higher=await f.issue(f.device,{seq:3});
+ await assert.rejects(l.assertCurrent(higher,f.options),/not current/);
+ await l.observeAuthorization(higher,f.options);assert.equal((await l.assertCurrent(higher,f.options)).body.seq,3);
+ await assert.rejects(l.observeWithdrawal(w,f.options),/Stale/);
+});
+test("withdrawal rejects tamper, wrong root and scope; no unauthorized update",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const w=await f.withdraw(2),before=f.state.writes;
+ const changed=JSON.parse(w);changed.body.seq=3;
+ await assert.rejects(f.ledger.observeWithdrawal(JSON.stringify(changed),f.options),/signature/);
+ await assert.rejects(f.ledger.observeWithdrawal(w,{...f.options,scope:"profile-sign"}),/scope/);
+ const wrong=await issueDeviceWithdrawal(f.replacement,{devicePeerId:f.device.peerId,scope:delegationScope,seq:2,allow:()=>true,clock:f.options.clock});
+ await assert.rejects(f.ledger.observeWithdrawal(wrong,f.options),/root/);
+ await assert.rejects(f.ledger.observeWithdrawal(w,{...f.options,allow:()=>false}),/consent/);
+ assert.equal(f.state.writes,before);await f.ledger.assertCurrent(f.certificate,f.options);
+});
+test("device ledger rejects revocation observed between challenge and proof",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const v=await prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger});
+ const proof=await proveDeviceAuthorization(f.device,f.certificate,v.challenge,f.options);
+ const other=await f.open(false);t.after(()=>other.close());
+ await other.observeWithdrawal(await f.withdraw(2),f.options);
+ await assert.rejects(v.verify(proof),/Stale/);
+ await assert.rejects(v.verify(proof),/already used/);
+ await assert.rejects(prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger}),/Stale/);
+});
+test("concurrent ledger handles cannot overwrite withdrawal with lower or conflicting authorization",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const l=await f.open(false);t.after(()=>l.close());
+ const w=await f.withdraw(2),c=await f.issue(f.device,{seq:2});
+ const results=await Promise.allSettled([f.ledger.observeWithdrawal(w,f.options),l.observeAuthorization(c,f.options)]);
+ assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(results.find(x=>x.status==="rejected").reason.message,/Conflicting/);
+ const winner=results[0].status==="fulfilled";
+ if(winner)await assert.rejects(l.assertCurrent(c,f.options),/Conflicting/);
+ else assert.equal((await f.ledger.assertCurrent(c,f.options)).body.seq,2);
+});
+test("device ledger isolates scope and verifier, rejects missing corrupt state and rollback",async t=>{
+ const f=await ledgerFixture(t);
+ const missing=deviceLedgerStorage();
+ await assert.rejects(openPersistentDeviceLedger({...f.config,factory:missing.factory}),/not provisioned/);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ const profile=await f.issue(f.device,{scope:"profile-sign"});
+ await f.ledger.observeAuthorization(profile,{...f.options,scope:"profile-sign"});
+ await f.ledger.observeWithdrawal(await f.withdraw(2),f.options);
+ assert.equal((await f.ledger.assertCurrent(profile,{...f.options,scope:"profile-sign"})).body.scope,"profile-sign");
+ await assert.rejects(prepareDeviceVerifier(profile,{...f.options,scope:"profile-sign",verifierPeerId:f.replacement.peerId,ledger:f.ledger}),/scope mismatch/);
+ await assert.rejects(openPersistentDeviceLedger({...f.config,verifierPeerId:f.replacement.peerId}),/missing/);
+ f.advance(-1);await assert.rejects(f.ledger.assertCurrent(profile,{...f.options,scope:"profile-sign"}),/rollback/);
+ f.advance(1);
+ const k=JSON.stringify([f.root.peerId,f.verifier.peerId]);f.state.rows.set(k,{v:1,high:0,rows:[["bad"]]});
+ await assert.rejects(f.open(false),/ledger row/);
+ await assert.rejects(f.ledger.assertCurrent(profile,{...f.options,scope:"profile-sign"}),/ledger row/);
+});
+test("device withdrawal history is bounded and never silently evicted",async t=>{
+ const f=await ledgerFixture(t);
+ const first=await f.withdraw(2);await f.ledger.observeWithdrawal(first,f.options);
+ for(let i=1;i<DEVICE_LEDGER_LIMITS.rows;i++){
+  const id=encode64(crypto.getRandomValues(new Uint8Array(32)));
+  await f.ledger.observeWithdrawal(await f.withdraw(1,{devicePeerId:id}),f.options);
+ }
+ const extra=await f.withdraw(1,{devicePeerId:f.replacement.peerId});
+ await assert.rejects(f.ledger.observeWithdrawal(extra,f.options),/ledger full/);
+ await f.ledger.observeWithdrawal(first,f.options);
+ await assert.rejects(f.ledger.observeAuthorization(f.certificate,f.options),/Stale/);
+});
+test("configured device ledger cannot silently fall back to stateless verification",async t=>{
+ const f=await ledgerFixture(t);
+ for(const ledger of [null,{},false])await assert.rejects(prepareDeviceVerifier(f.certificate,{...f.options,ledger}),/Invalid device ledger/);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ const v=await prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger});
+ const proof=await proveDeviceAuthorization(f.device,f.certificate,v.challenge,f.options);
+ f.ledger.close();await assert.rejects(v.verify(proof),/closed/);
+ assert.equal((await verifyDeviceAuthorization(f.certificate,f.options)).body.device,f.device.peerId);
 });
