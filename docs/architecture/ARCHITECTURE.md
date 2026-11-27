@@ -41,3 +41,5 @@ SR-05a verified and merged #34. SR-05b candidate coordinates fresh attempts via 
 SR-05b merged #35. SR-06a candidate hardens local recovery boundaries with live-time checks and current independently supplied revocation/consent, without changing portable public recovery format. Fresh identity is not durable identity recovery. See ../experiments/P1-RECOVERY-FRESHNESS.md.
 
 SR-06a merged #36. SR-07a introduces optional restricted contact/route disclosure by independently configured local recipient policy; separate authentication from authorization to learn metadata. Explicit withdrawal is local and per-link, not remote erasure. Existing lab default remains unrestricted under earlier consent rules. See ../experiments/P1-METADATA-DISCLOSURE.md.
+
+Current evidence checkpoint: SR-07a initial head 761c8da passed 120/120 and all six existing workflows; dedicated real Chromium four-tab policy experiment is pending on PR #37. Main through #36; see ../planning/P1-EXECUTION-STATUS.md for authoritative current status. No production policy adoption or anonymity guarantee.
