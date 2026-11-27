@@ -31,3 +31,5 @@ R2–R8 demonstrate pinned release retrieval, fresh browser return through an in
 R9 and SR-01/02 are merged laboratory increments (#29/#30). SR-03 adds a candidate independent local provider policy over signed route hints, separating route ownership from provider identity approval. It does not remove bootstrap trust or external HTTPS reachability requirements. See ../experiments/P1-PROVIDER-TRUST.md; unit and Chromium bridge lab tests passed, production review remains open.
 
 SR-03 merged #31. SR-04a proposed origin-local capability replay storage uses atomic IndexedDB reservations with independent scope and explicit provisioning. It is not durable identity, distributed consensus, cross-origin storage or rollback-proof revocation. See ../experiments/P1-PERSISTENT-REPLAY.md.
+
+SR-04a merged #32; SR-04b candidate adds origin-local route sequence/withdrawal high-water marks with optional discovery and acquisition integration. No global revocation, cross-origin state or durable publisher identity. See ../experiments/P1-PERSISTENT-ROUTES.md.
