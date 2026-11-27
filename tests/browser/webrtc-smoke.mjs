@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -119,7 +119,7 @@ try{
   // D1: discover over a sparse topology, before establishing the third edge.
   for(const s of [a,b,c])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;m.discovery=new DiscoveryNode(m.identity);for(const [id,link] of Object.entries(m.links))m.discovery.attach(id,link.protocol);return true})()`);
   // Preload the introduction module on every tab before deliberately stopping the origin.
-  for(const s of [a,b,c])await evaluate(s,"import('/src/discovery/introductions.mjs').then(()=>true)");
+  for(const s of [a,b,c])await evaluate(s,"Promise.all([import('/src/discovery/introductions.mjs'),import('/src/dna/manifest.mjs'),import('/src/dna/replica.mjs')]).then(()=>true)");
   // GOV-001 G1/G2: shut down the only application HTTP origin after code is loaded.
   // The DevTools harness remains a local test controller, not a signaling service.
   server.closeAllConnections();
@@ -145,6 +145,12 @@ try{
   await evaluate(c,"globalThis.meshLab.discovery.advertise(false)");
   await until(()=>evaluate(b,`!globalThis.meshLab.discovery.cache.get(${JSON.stringify(ids[2])})`),"B processes withdrawal");
   assert.deepEqual(await evaluate(a,`globalThis.meshLab.discovery.query(${JSON.stringify(ids[1])})`),[]);
+  // G3: B is Genesis, A is Eve; only the trusted public pin crosses CDP.
+  const dnaPin=await evaluate(b,`(async()=>{const {createDNA}=await import('/src/dna/manifest.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const m=globalThis.meshLab;const bundle=await createDNA(m.identity,[new TextEncoder().encode("synapse synthetic genesis"),new Uint8Array(768).fill(17)]);m.dna=new DNAReplica(m.discovery,{serve:true});const pin={genesis:m.identity.peerId,networkId:bundle.networkId};await m.dna.install(bundle,pin);return pin})()`);
+  await evaluate(a,`(async()=>{const {DNAReplica}=await import('/src/dna/replica.mjs');const m=globalThis.meshLab;m.dna=new DNAReplica(m.discovery,{serve:true});m.dnaResult="pending";m.dna.replicate(${JSON.stringify(ids[1])},${JSON.stringify(dnaPin)}).then(()=>m.dnaResult="ready",()=>m.dnaResult="failed");return true})()`);
+  await until(()=>evaluate(a,"globalThis.meshLab.dnaResult==='ready'"),"Eve verified full DNA",20000);
+  assert.equal(await evaluate(a,"globalThis.meshLab.dna.bundle.chunks.size"),2);
+  assert.equal(await evaluate(a,"globalThis.meshLab.dna.bundle.pin.networkId"),dnaPin.networkId);
   for(const s of [a,b,c])await evaluate(s,"globalThis.meshLab.discovery.close();true");
   console.log(JSON.stringify({case:"D1-D7-subset",physicalHosts:1,tabs:3,initialEdges:2,discoveredViaNeighbor:true,withdrawalStopsAdvertisement:true,automaticDirectConnection:true}));
   // A-C already established through the introduction protocol above.
@@ -154,7 +160,18 @@ try{
   // Surviving direct edge is independent; no claim of automatic rerouting.
   const survivingRTT=await ping(a,ids[2]);assert.ok(Number.isFinite(survivingRTT)&&survivingRTT>=0);
   await until(async()=>await evaluate(a,`globalThis.meshLab.links[${JSON.stringify(ids[1])}].closed`)&&await evaluate(c,`globalThis.meshLab.links[${JSON.stringify(ids[1])}].closed`),"closed B links detected",45000);
-  for(const s of [a,c])await evaluate(s,"Object.values(globalThis.meshLab.links).forEach(x=>x.close());true");
+  // Form a fresh authenticated A-C transport after Genesis has departed.
+  await evaluate(a,`globalThis.meshLab.links[${JSON.stringify(ids[2])}].close();true`);
+  await evaluate(c,`globalThis.meshLab.links[${JSON.stringify(ids[0])}].close();true`);
+  await edge(c,a,ids[2],ids[0]);
+  for(const [s,other] of [[a,ids[2]],[c,ids[0]]])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DNAReplica}=await import('/src/dna/replica.mjs');const m=globalThis.meshLab;const retained=m.dna?.bundle;m.discovery=new DiscoveryNode(m.identity);m.discovery.attach(${JSON.stringify(other)},m.links[${JSON.stringify(other)}].protocol);m.dna=new DNAReplica(m.discovery,{serve:true});if(retained)await m.dna.install(retained,retained.pin);return true})()`);
+  assert.equal(await evaluate(c,"globalThis.meshLab.dna.bundle===null"),true);
+  await evaluate(c,`(()=>{const m=globalThis.meshLab;m.dnaResult="pending";m.dna.replicate(${JSON.stringify(ids[0])},${JSON.stringify(dnaPin)}).then(()=>m.dnaResult="ready",()=>m.dnaResult="failed");return true})()`);
+  await until(()=>evaluate(c,"globalThis.meshLab.dnaResult==='ready'"),"third peer verified DNA from Eve",20000);
+  assert.equal(await evaluate(c,"globalThis.meshLab.dna.bundle.pin.networkId"),dnaPin.networkId);
+  assert.equal(await evaluate(c,"globalThis.meshLab.dna.bundle.chunks.size"),2);
+  console.log(JSON.stringify({case:"G3-DNA",physicalHosts:1,genesisClosed:true,originStopped:true,eveVerified:true,newTransportAfterGenesisClosed:true,thirdPeerVerified:true,verifiedChunks:2,preloadedClient:true,knownBootstrap:true,durableStorage:false}));
+  for(const s of [a,c])await evaluate(s,"globalThis.meshLab.discovery.close();Object.values(globalThis.meshLab.links).forEach(x=>x.close());true");
   console.log(JSON.stringify({case:"C8",browser:info.Browser,physicalHosts:1,tabs:3,hostOnly:true,authenticatedEdges:3,initialRTTms:edges,closedNode:"B",closedLinksDetected:true,survivingACRTTms:survivingRTT,automaticRouting:false},null,2));
 
 }catch(e){console.error(e.message);process.exitCode=1}
