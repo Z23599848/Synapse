@@ -118,6 +118,8 @@ try{
   await edge(a,b,ids[0],ids[1]);await edge(b,c,ids[1],ids[2]);
   // D1: discover over a sparse topology, before establishing the third edge.
   for(const s of [a,b,c])await evaluate(s,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const m=globalThis.meshLab;m.discovery=new DiscoveryNode(m.identity);for(const [id,link] of Object.entries(m.links))m.discovery.attach(id,link.protocol);return true})()`);
+  // Preload the introduction module on every tab before deliberately stopping the origin.
+  for(const s of [a,b,c])await evaluate(s,"import('/src/discovery/introductions.mjs').then(()=>true)");
   // GOV-001 G1/G2: shut down the only application HTTP origin after code is loaded.
   // The DevTools harness remains a local test controller, not a signaling service.
   server.closeAllConnections();
