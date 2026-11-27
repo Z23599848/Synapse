@@ -148,7 +148,7 @@ try{
   await evaluate(b,`(()=>{r2.peer=new r2.PeerLab(r2.identity,${JSON.stringify(newId)});return true})()`);
   const provider=await createIdentity(),issuerReplay=capabilityReplay();
   let routeWire,mailboxURL,issued=0,denied=0;
-  const m=await createMailbox({origins:[new URL(url).origin,alt],tls,acquire:async(x,token)=>{
+  const m=await createMailbox({origins:[new URL(url).origin,alt],tls,roleAllowed:role=>['offer','answer'].includes(role),acquire:async(x,token)=>{
    try{
     assert.equal(x.route,routeWire);
     const grant=await issueCapability(provider,x.request,x.route,{replay:issuerReplay,mint:()=>token,allow:p=>p.networkId===pin.networkId&&p.endpoint===mailboxURL&&((p.role==='offer'&&p.requester===newId&&p.target===bootstrapId)||(p.role==='answer'&&p.requester===bootstrapId&&p.target===newId))});
