@@ -5,3 +5,5 @@ Alternatives: localStorage read/modify/write is not atomic across tabs; session-
 Acceptance: real Chromium same-origin tab close/reopen and concurrent independent handles, actual signed capability redemption rejects replay after reopen, wrong scope and absent/corrupt state rejected, bounded capacity and time rollback checked; unit regression for scope and post-await policy/freshness. Persistent signed route/withdrawal high-water marks, durable identity and distributed revocation are subsequent work, not covered by SR-04a.
 
 Implementation checkpoint: af48d48 (IndexedDB guard), f97ffd7 (capability integration), 70d52ca/effce50 (Chromium cases), 1ea4b8a (unit regressions), 93fa7ff (CI). Existing in-memory capability guard remains supported; persisted use is explicit. CI pending; no new evidence claimed yet.
+
+Verified: 93/93 unit tests (45965448334), real Chromium 45965448332, six workflows passed on 0ac17e8; merged #32 (4039470). See ../evaluation/runs/P1-SR04a-45965448332.md. Next SR-04b persistent route withdrawal experiment.
