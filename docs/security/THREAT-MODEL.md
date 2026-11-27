@@ -17,3 +17,6 @@ No custom cryptography or arbitrary remote execution. Data minimization; synthet
 
 ## P1 laboratory review checkpoint
 See [P1 preliminary security review](P1-PRELIMINARY-REVIEW.md) for identified authorization freshness, bearer lifetime, provider trust, replay persistence, routing and metadata risks. This is author self-review only; independent security assessment and physical evidence remain outstanding. No production approval.
+
+## SR-07 metadata boundary
+Authenticated neighbors may learn graph edges and public route URLs; an approved provider sees capability requests, role tokens, SDP and connection metadata. SR-07a restricts honest-node contact/route disclosure by local recipient policy in opt-in mode; does not conceal transport addresses, traffic timing, records already received, or prevent malicious recipients forwarding them. Existing lab mode is unchanged. SR-07b resource and Sybil/abuse controls, independent privacy review and production policy adoption remain open. See ../experiments/P1-METADATA-DISCLOSURE.md.
