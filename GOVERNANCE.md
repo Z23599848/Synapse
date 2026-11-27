@@ -1,0 +1,3 @@
+# Governance (proposed)
+
+Owner retains authority over architecture acceptance, release, licence and public deployment. Agents may propose changes and provide evidence; they cannot self-authorize release or scope changes. Changes to baseline requirements require a linked decision, impact analysis and owner review. User compute is voluntary, transparent, revocable and metered; no hidden background workload. Evaluate an alternative non-contributing path, costs and incentives before launch. Define reporting, blocking, moderation, data rights, key recovery and appeal processes before a public social platform; decentralization does not remove legal or operational duties. No fixed business terms or legal conclusions yet.

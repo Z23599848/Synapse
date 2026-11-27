@@ -1,0 +1,3 @@
+# ADR-0002: Evaluate browser-first inference
+Status: Proposed research, not accepted. Date: 2026-11-27.
+Candidates: Pooled reference/reuse (browser WebGPU, WebRTC, layer sharding); independent browser runtime; native/hybrid peers; centralized baseline only for experiment comparison. Review licence and exact revision before copying. First run a small pinned model locally and then split layers across two devices. Tensor slicing is a separate comparative experiment, not default. Measure correctness, latency, memory, energy and network traffic; evaluate mobile background suspension and dropout. Reject a candidate if evidence fails criteria; define numerical targets after baseline. No third-party code imported.

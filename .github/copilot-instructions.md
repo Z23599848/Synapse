@@ -1,0 +1,1 @@
+Read /AGENTS.md first; it is the canonical cross-agent guide. Follow the current phase gate, requirements registry, issue dependencies and evidence policy. Do not implement product code in Phase 0. Never fabricate tests or claim an unreviewed ADR is accepted.

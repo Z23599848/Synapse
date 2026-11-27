@@ -1,0 +1,23 @@
+# Architecture v0.1 — candidate, not implemented
+
+```mermaid
+flowchart TD
+ U[Local UI and identity] --> S[Local social and storage]
+ U --> C[Per-request coordinator]
+ S --> N[Authenticated peer transport]
+ C --> N
+ N <--> P[Peer overlay and optional relays]
+ P <--> W[Consenting worker nodes]
+ W --> G[Bounded model runtime]
+```
+
+## Components and interfaces
+- Identity: local keys, signed versioned profile/name records, recovery and revocation. Names may collide; a public-key fingerprint is canonical. Never equate a signature with trustworthiness.
+- Transport/discovery: WebRTC data channels; candidate libp2p overlay/DHT; explicit signaling, bootstrap, relays and reachability. Browser peers may be DHT clients, not durable routers. Cold start needs known reachable contact or out-of-band discovery. Optional user/community-operated infrastructure is not the same as no infrastructure.
+- Storage/social: local IndexedDB/OPFS candidate, signed metadata and encrypted content, bounded replication and TTL. Access control, conflict resolution, offline delivery and deletion semantics must be specified. Browser quota and eviction are constraints.
+- Compute: separate consent/resource manager and worker sandbox. WebGPU candidate. Workers cache verified weights; a per-request scheduler assigns versioned leases based on measured availability. Model weights and activations move across explicit trust boundaries.
+- Inference: begin with single-device reference then two-device layer partition. Tensor sharding is an experiment; autoregressive dependencies and network barriers limit parallelism. Use bounded timeouts, backpressure, retries and explicit failure. Coordinator loss may terminate a request initially. No claim of confidential computation across untrusted workers.
+- Distribution: application origin/secure context, versioned artifact hashes, model licensing, bootstrap and updates require explicit plan. Native peers/relays are a candidate if browser-only constraints fail.
+
+## Dependency policy
+Treat each subsystem as a versioned contract, with explicit capabilities, errors and compatibility. No product stack is selected yet. Evaluate Pooled as reference or potential reuse only after licence and code review. Compare a fresh implementation, layer sharding and tensor sharding on identical workloads. See [protocol draft](../protocols/CONTRACTS.md) and [ADRs](../decisions/0001-foundation.md).

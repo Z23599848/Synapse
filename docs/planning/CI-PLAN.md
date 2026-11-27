@@ -1,0 +1,3 @@
+# CI plan
+
+Stage P0: validate registry schema, ID uniqueness, dependency references, acyclicity, requirement-to-work mapping, and required docs; fail on missing metadata. Stage P1+: add formatting/lint, unit and protocol contract tests, then browser integration, security and hardware benchmark workflows. Keep permissions read-only by default; pin third-party actions, never expose secrets to untrusted PRs. Hardware/WAN measurements are separately reproducible, not implied by CI success. Branch protection and required checks require owner settings review. No product build pipeline until language/runtime selected.

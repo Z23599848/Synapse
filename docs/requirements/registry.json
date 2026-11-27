@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "baseline": "0.1-proposed",
+  "requirements": [
+    {
+      "id": "GOV-001",
+      "area": "Governance",
+      "status": "proposed",
+      "statement": "No company-operated always-on runtime dependency in the target architecture; enumerate all bootstrap, relay, artifact and DNS dependencies and distinguish prototype exceptions.",
+      "dependencies": [
+        "NET-001",
+        "NET-002"
+      ],
+      "verification": "Cold-start dependency inventory and operator shutdown experiment",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "ID-001",
+      "area": "Identity",
+      "status": "proposed",
+      "statement": "Generate an identity locally; sign and verify profile updates; reject tampered or stale updates.",
+      "dependencies": [],
+      "verification": "Key generation, signature and replay tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "ID-002",
+      "area": "Identity",
+      "status": "proposed",
+      "statement": "Specify key recovery, device migration, revocation and username collision handling without assuming a global authority.",
+      "dependencies": [
+        "ID-001"
+      ],
+      "verification": "Recovery and collision scenario tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "NET-001",
+      "area": "Networking",
+      "status": "proposed",
+      "statement": "Establish authenticated browser peer sessions with explicit bootstrap and signaling, and document NAT traversal and relay fallback.",
+      "dependencies": [
+        "ID-001"
+      ],
+      "verification": "Two-device LAN and WAN connection matrix",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "NET-002",
+      "area": "Networking",
+      "status": "proposed",
+      "statement": "Discover peers and signed name records without a mandatory company service after initial onboarding; test cold start separately.",
+      "dependencies": [
+        "NET-001"
+      ],
+      "verification": "Bootstrap loss, churn and stale-record tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "STO-001",
+      "area": "Storage",
+      "status": "proposed",
+      "statement": "Persist local profile and messages with quotas, versioning and user-controlled removal.",
+      "dependencies": [
+        "ID-001"
+      ],
+      "verification": "Reload, quota and deletion tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "STO-002",
+      "area": "Storage",
+      "status": "proposed",
+      "statement": "Replicate authorized encrypted objects across consenting peers with bounded retention and recoverability when owner is offline.",
+      "dependencies": [
+        "STO-001",
+        "NET-001"
+      ],
+      "verification": "Offline recovery, corruption and expiry tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "SOC-001",
+      "area": "Social",
+      "status": "proposed",
+      "statement": "Exchange signed profiles and deliver end-to-end encrypted messages, including duplicate handling and offline behavior.",
+      "dependencies": [
+        "NET-001",
+        "STO-001"
+      ],
+      "verification": "Two-party interoperability and tamper tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "SOC-002",
+      "area": "Social",
+      "status": "proposed",
+      "statement": "Support blocking, reporting, abuse controls and privacy-preserving discovery before public launch.",
+      "dependencies": [
+        "SOC-001"
+      ],
+      "verification": "Abuse scenarios and privacy review",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "CMP-001",
+      "area": "Compute",
+      "status": "proposed",
+      "statement": "Require explicit informed opt-in, resource budgets, pause/revoke, and foreground-aware compute; no hidden work.",
+      "dependencies": [],
+      "verification": "Consent, revocation and resource-cap tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "CMP-002",
+      "area": "Compute",
+      "status": "proposed",
+      "statement": "Advertise measured capabilities; negotiate versioned jobs with bounded inputs, leases, deadlines, cancellation and result IDs.",
+      "dependencies": [
+        "CMP-001",
+        "NET-001"
+      ],
+      "verification": "Protocol and worker churn tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "AI-001",
+      "area": "Inference",
+      "status": "proposed",
+      "statement": "Run a pinned small open model locally and establish reproducible reference outputs and performance.",
+      "dependencies": [
+        "CMP-001"
+      ],
+      "verification": "Reference prompt set and model hash",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "AI-002",
+      "area": "Inference",
+      "status": "proposed",
+      "statement": "Execute one generation across two heterogeneous browsers using layer sharding; compare to reference.",
+      "dependencies": [
+        "AI-001",
+        "CMP-002"
+      ],
+      "verification": "Token/logit tolerance and end-to-end performance",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "AI-003",
+      "area": "Inference",
+      "status": "proposed",
+      "statement": "Evaluate tensor sharding and adaptive scheduling against layer sharding; scale only when measured gains justify overhead.",
+      "dependencies": [
+        "AI-002"
+      ],
+      "verification": "Controlled comparative benchmark",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "AI-004",
+      "area": "Inference",
+      "status": "proposed",
+      "statement": "Recover or fail explicitly on worker loss; reject stale, duplicate or invalid outputs and isolate untrusted workloads.",
+      "dependencies": [
+        "CMP-002",
+        "AI-002"
+      ],
+      "verification": "Fault injection and malicious worker tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "SEC-001",
+      "area": "Security",
+      "status": "proposed",
+      "statement": "Define data exposure, threat boundaries, key handling, dependencies, update trust and residual inference privacy risks.",
+      "dependencies": [],
+      "verification": "Threat model and security review",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "SEC-002",
+      "area": "Security",
+      "status": "proposed",
+      "statement": "Prevent arbitrary remote code execution through jobs; restrict kernels/models, cap allocation, rate-limit and validate frames.",
+      "dependencies": [
+        "SEC-001",
+        "CMP-002"
+      ],
+      "verification": "Malformed-input and resource-exhaustion tests",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "EVAL-001",
+      "area": "Evaluation",
+      "status": "proposed",
+      "statement": "Record reproducible latency, throughput, correctness, energy, bandwidth, memory, availability and cost results with environment and baselines.",
+      "dependencies": [],
+      "verification": "Benchmark manifest and repeatability review",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "OPS-001",
+      "area": "Operations",
+      "status": "proposed",
+      "statement": "Define signed releases, protocol compatibility, rollback, incident handling and decentralized availability of application/model artifacts.",
+      "dependencies": [
+        "SEC-001"
+      ],
+      "verification": "Release recovery and compatibility drill",
+      "targets": "TBD via benchmark or owner review"
+    },
+    {
+      "id": "LEGAL-001",
+      "area": "Governance",
+      "status": "proposed",
+      "statement": "Assess consent, privacy, safety/moderation, model and dependency licences, and distribution rules before external deployment.",
+      "dependencies": [
+        "SEC-001",
+        "CMP-001"
+      ],
+      "verification": "Documented review and owner sign-off",
+      "targets": "TBD via benchmark or owner review"
+    }
+  ]
+}

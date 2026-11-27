@@ -1,0 +1,3 @@
+# Security policy (draft)
+
+Private pre-release research. Report vulnerabilities privately to the repository owner through an agreed confidential channel; do not publish secrets or exploit personal devices. No production security claims. See [threat model](docs/security/THREAT-MODEL.md). Require explicit compute consent, isolation, limits, signed identities and update provenance. External workers may observe model activations; transport encryption does not protect data from a participating worker. Use synthetic or explicitly shareable inputs in early experiments. Public deployment requires security, privacy and abuse review.

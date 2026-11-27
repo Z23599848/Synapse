@@ -1,0 +1,7 @@
+# Protocol contracts v0.1 — design sketch, not wire standard
+
+Envelope fields: protocol_version, message_type, message_id, sender_peer_id, session_id, sequence, expiry, payload length/hash, authentication context. Specify canonical encoding and limits before implementation. Reject unsupported version, malformed lengths, invalid signatures, expired/replayed messages and unauthorized scopes. Transport encryption plus application-level E2EE for social payloads; authenticate peer identity independently.
+
+Candidate message families: HELLO/CAPABILITIES, SIGNED_NAME_RECORD, PROFILE_UPDATE, ENCRYPTED_MESSAGE/ACK, REPLICA_PUT/GET/EXPIRE, COMPUTE_OFFER/ACCEPT, JOB_LEASE/RESULT/FAIL/CANCEL, HEARTBEAT. Job fields: job/request ID, model+tokenizer digest, operator/layer or tensor slice, bounded input/output shape and bytes, lease ID/deadline, attempt, resource budget. Result binds lease and digest, includes status and output; requester deduplicates and validates. No executable arbitrary payloads; only allowlisted reviewed kernels. Do not sign unbounded blobs or trust peer-reported capabilities without measurement.
+
+State machines: session new -> authenticated -> negotiated -> closed; worker opted-out -> available -> leased -> running -> result or cancelled -> available. Revocation cancels outstanding work and releases resources. Delivery is at-least-once where retried; idempotency required. Actual serialization, crypto suites, timeout and size limits TBD through ADRs/tests.
