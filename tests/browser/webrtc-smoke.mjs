@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -84,6 +84,10 @@ try{
   await click(a,"stats");
   const result=await until(async()=>{try{return JSON.parse(await read(a,"result"))}catch{return false}},"redacted stats");
   assert.equal(result.samples.length,1);assert.ok(Number.isFinite(result.samples[0])&&result.samples[0]>=0);
+  await click(a,"benchmark");
+  const batch=await until(async()=>{try{const v=JSON.parse(await read(a,"result"));return v.summary?.count===100?v:false}catch{return false}},"100 measured pings",60000);
+  assert.equal(batch.samples.length,100);assert.ok(batch.summary.p95Ms>=batch.summary.minMs);assert.equal(batch.mode,"host");
+  console.log(JSON.stringify({case:"C1-benchmark",physicalHosts:1,sampleCount:100,summary:batch.summary,setupElapsedMs:batch.setupElapsedMs,transportBytesSent:batch.transportBytesSent,transportBytesReceived:batch.transportBytesReceived}));
   // Explicitly close and create a fresh session; tampered offer must not open a channel.
   await click(a,"close");await click(b,"close");
   const invalid=JSON.parse(await setupPair(a,b));invalid.body.sdp+="!";

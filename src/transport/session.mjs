@@ -88,10 +88,10 @@ function waitForIce(pc) {
   });
 }
 export class PeerLab {
-  constructor(identity, peerId, {iceServers=[], onStatus=()=>{}, onSample=()=>{}, pcFactory=config=>new RTCPeerConnection(config)}={}) {
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, pcFactory=config=>new RTCPeerConnection(config)}={}) {
     requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
     this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
-    this.pc=pcFactory({iceServers});this.state="new";this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
+    this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
     this.pc.addEventListener("connectionstatechange",()=>{
       if(["failed","closed","disconnected"].includes(this.pc.connectionState))this.close("Peer "+this.pc.connectionState);
     });
@@ -104,7 +104,7 @@ export class PeerLab {
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
     this.protocol=new LabChannel(this.channel,this.session,{maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
-      if(s==="ready"){this.state="ready";clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
+      if(s==="ready"){this.state="ready";this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
   }
   ensureLive(){requireThat(!this.closed,"Session closed")}
@@ -148,7 +148,7 @@ export class PeerLab {
   async stats(){
     const report=await this.pc.getStats();const pairs=[...report.values()].filter(x=>x.type==="transport"&&x.selectedCandidatePairId);
     const pair=pairs.length?report.get(pairs[0].selectedCandidatePairId):undefined;
-    return {localCandidateType:pair?report.get(pair.localCandidateId)?.candidateType??null:null,remoteCandidateType:pair?report.get(pair.remoteCandidateId)?.candidateType??null:null,samples:this.protocol?.samples.slice()??[]};
+    return {localCandidateType:pair?report.get(pair.localCandidateId)?.candidateType??null:null,remoteCandidateType:pair?report.get(pair.remoteCandidateId)?.candidateType??null:null,setupElapsedMs:this.readyAt===null?null:this.readyAt-this.startedAt,transportBytesSent:pair?.bytesSent??null,transportBytesReceived:pair?.bytesReceived??null,samples:this.protocol?.samples.slice()??[]};
   }
   close(reason="Closed"){
     if(this.closed)return;
