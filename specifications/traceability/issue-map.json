@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "work_items": [
+    {
+      "work_id": "FND-001",
+      "requirement_id": null,
+      "issue_number": 1,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/1",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "FND-002",
+      "requirement_id": null,
+      "issue_number": 2,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/2",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "GOV-001",
+      "requirement_id": "GOV-001",
+      "issue_number": 3,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/3",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "ID-001",
+      "requirement_id": "ID-001",
+      "issue_number": 4,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/4",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "ID-002",
+      "requirement_id": "ID-002",
+      "issue_number": 5,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/5",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "NET-001",
+      "requirement_id": "NET-001",
+      "issue_number": 6,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/6",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "NET-002",
+      "requirement_id": "NET-002",
+      "issue_number": 8,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/8",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "STO-001",
+      "requirement_id": "STO-001",
+      "issue_number": 9,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/9",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "STO-002",
+      "requirement_id": "STO-002",
+      "issue_number": 10,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/10",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "SOC-001",
+      "requirement_id": "SOC-001",
+      "issue_number": 11,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/11",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "SOC-002",
+      "requirement_id": "SOC-002",
+      "issue_number": 12,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/12",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "CMP-001",
+      "requirement_id": "CMP-001",
+      "issue_number": 13,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/13",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "CMP-002",
+      "requirement_id": "CMP-002",
+      "issue_number": 14,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/14",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "AI-001",
+      "requirement_id": "AI-001",
+      "issue_number": 15,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/15",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "AI-002",
+      "requirement_id": "AI-002",
+      "issue_number": 16,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/16",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "AI-003",
+      "requirement_id": "AI-003",
+      "issue_number": 17,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/17",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "AI-004",
+      "requirement_id": "AI-004",
+      "issue_number": 18,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/18",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "SEC-001",
+      "requirement_id": "SEC-001",
+      "issue_number": 19,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/19",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "SEC-002",
+      "requirement_id": "SEC-002",
+      "issue_number": 20,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/20",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "EVAL-001",
+      "requirement_id": "EVAL-001",
+      "issue_number": 21,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/21",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "OPS-001",
+      "requirement_id": "OPS-001",
+      "issue_number": 22,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/22",
+      "verification_status": "not_verified",
+      "evidence": []
+    },
+    {
+      "work_id": "LEGAL-001",
+      "requirement_id": "LEGAL-001",
+      "issue_number": 23,
+      "issue_url": "https://github.com/Z23599848/Synapse/issues/23",
+      "verification_status": "not_verified",
+      "evidence": []
+    }
+  ]
+}
