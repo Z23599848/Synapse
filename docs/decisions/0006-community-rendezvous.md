@@ -15,3 +15,5 @@ Owner authorized automatic selection among independent candidate paths. The firs
 R8 verified in Chromium run 45931350914: one-hop signed public route hints via a live authenticated neighbor, not credentials or implicit trust. R9 authorization remains proposed. This ADR remains a lab candidate, not a production selection.
 
 R9 dual-role acquisition and SR-01/02 lab hardening merged #29/#30. SR-03 proposed increment resolves only independently approved providers from verified signed endpoints, rather than trusting gossip or probing all endpoints. The local policy remains a trust anchor. Alternatives of accepting self-signed provider identity or a global directory are not selected. No wire change or production decision; see ../experiments/P1-PROVIDER-TRUST.md.
+
+SR-03 lab verified and merged #31 (4022c9e). SR-04a candidate persists capability nonces locally before granting authorization, rather than using localStorage or relying on a global service. No production selection, no cross-device revocation. See ../experiments/P1-PERSISTENT-REPLAY.md.

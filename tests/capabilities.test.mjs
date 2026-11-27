@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createIdentity,digest,encode64} from "../src/identity/identity.mjs";
+import {createIdentity,digest,encode64,ReplayGuard,openPersistentReplay,PersistentReplayGuard} from "../src/identity/identity.mjs";
 import {signRoute} from "../src/discovery/routes.mjs";
 import {createCapabilityRequest,issueCapability,redeemCapability,capabilityReplay} from "../src/discovery/capabilities.mjs";
 const [a,b,provider,other]=await Promise.all(Array.from({length:4},()=>createIdentity()));
@@ -82,4 +82,21 @@ test("live default clock works without deterministic timestamp overrides",async(
  const w=await createCapabilityRequest(a,liveRoute,{networkId,target:b.peerId,endpoint,allow});
  const g=await issueCapability(provider,w,liveRoute,{allow,mint:()=>token,replay:capabilityReplay()});
  assert.deepEqual(await redeemCapability(g,w,liveRoute,{issuer:provider.peerId,requester:a.peerId,allow,replay:capabilityReplay()}),{url:endpoint,token});
+});
+
+test("persistent replay requires explicit storage and controlled construction",async()=>{
+ await assert.rejects(openPersistentReplay({networkId,principal:a.peerId,purpose:"redeemer",factory:null}),/unavailable/);
+ await assert.rejects(openPersistentReplay({networkId,principal:a.peerId,purpose:"invalid",factory:null}),/purpose/);
+ assert.throws(()=>new PersistentReplayGuard(null,"scope"),/openPersistentReplay/);
+});
+test("capability expiry or consent loss while awaiting replay reservation fails closed",async()=>{
+ const w=await request(),g=await issue(w);
+ let time=now,minted=0;
+ class SlowGuard extends ReplayGuard{async consume(...args){super.consume(...args);time=now+15000}}
+ await assert.rejects(issue(w,{replay:new SlowGuard(),clock:()=>time,mint:()=>{minted++;return token}}),/Expired/);
+ assert.equal(minted,0);time=now;
+ await assert.rejects(redeem(g,w,{now:undefined,clock:()=>time,replay:new SlowGuard()}),/Expired/);
+ let consent=true;
+ class RevokingGuard extends ReplayGuard{async consume(...args){super.consume(...args);consent=false}}
+ await assert.rejects(redeem(g,w,{replay:new RevokingGuard(),allow:()=>consent}),/denied/);
 });
