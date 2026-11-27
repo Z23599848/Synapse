@@ -14,6 +14,28 @@ function resourceLimits(overrides){
   }
   return Object.freeze(out);
 }
+// Optional local frame-rate caps; never replace the lifetime/byte/concurrency limits.
+export const DISCOVERY_RATE_LIMITS=Object.freeze({peerBurst:8,peerPerSecond:4,sharedBurst:16,sharedPerSecond:8,reservedBurst:4,reservedPerSecond:2});
+function rateConfig(rate,restricted){
+  if(rate===null)return null;
+  check(rate&&typeof rate==="object"&&!Array.isArray(rate),"Invalid discovery rate config");
+  const {clock=()=>performance.now(),reservedPeers=[],...overrides}=rate;
+  check(typeof clock==="function"&&Array.isArray(reservedPeers)&&reservedPeers.length<=64,"Invalid discovery rate config");
+  check(reservedPeers.length===0||restricted,"Reserved rate class requires restricted admission");
+  const pins=new Set();
+  for(const id of reservedPeers){validId(id);check(!pins.has(id),"Duplicate reserved peer");pins.add(id)}
+  const limits={...DISCOVERY_RATE_LIMITS};
+  for(const k of Object.keys(overrides)){
+    check(Object.hasOwn(limits,k)&&Number.isSafeInteger(overrides[k])&&overrides[k]>=1&&overrides[k]<=limits[k],"Invalid discovery rate limit");
+    limits[k]=overrides[k];
+  }
+  const now=clock();check(Number.isFinite(now)&&now>=0,"Invalid discovery rate clock");
+  return {limits,clock,pins,last:now,shared:{tokens:limits.sharedBurst,at:now},reserved:{tokens:limits.reservedBurst,at:now},denied:0};
+}
+function refill(bucket,now,burst,perSecond){
+  bucket.tokens=Math.min(burst,bucket.tokens+(now-bucket.at)*perSecond/1000);
+  bucket.at=now;
+}
 const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL","DNA_GET","DNA_RESULT","ROUTE_ADVERTISE","ROUTE_QUERY","ROUTE_RESPONSE"];
 function parse(wire){
   check(typeof wire==="string"&&enc.encode(wire).length<=3000,"Discovery frame cap");
@@ -22,8 +44,8 @@ function parse(wire){
   decode64(x.id,16);return x;
 }
 export class DiscoveryNode{
-  #history=new Map();#totals={frames:0,bytes:0,inFlight:0};#limits;#restrictedAdmission;#allowAdmission;
-  constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false,limits={},restrictedAdmission=false,allowAdmission=()=>false}={}){check(typeof restrictedAdmission==="boolean"&&typeof allowAdmission==="function","Invalid admission policy");this.#restrictedAdmission=restrictedAdmission;this.#allowAdmission=allowAdmission;this.#limits=resourceLimits(limits);check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
+  #history=new Map();#totals={frames:0,bytes:0,inFlight:0};#limits;#restrictedAdmission;#allowAdmission;#rate;
+  constructor(identity,{restrictedDisclosure=false,allowDisclosure=()=>false,limits={},restrictedAdmission=false,allowAdmission=()=>false,rate=null}={}){check(typeof restrictedAdmission==="boolean"&&typeof allowAdmission==="function","Invalid admission policy");this.#restrictedAdmission=restrictedAdmission;this.#allowAdmission=allowAdmission;this.#rate=rateConfig(rate,restrictedAdmission);this.#limits=resourceLimits(limits);check(typeof restrictedDisclosure==="boolean"&&typeof allowDisclosure==="function","Invalid disclosure policy");this.restrictedDisclosure=restrictedDisclosure;this.allowDisclosure=allowDisclosure;this.identity=identity;this.cache=new ContactCache();this.links=new Map();this.seq=0;this.advertisement=null;this.closed=false}
   canDisclose(kind,subject,recipient){
     if(!this.restrictedDisclosure)return true;
     try{
@@ -65,6 +87,18 @@ export class DiscoveryNode{
     const l=this.#limits,t=this.#totals;
     check(t.frames<l.totalFrames&&t.bytes<l.totalBytes&&(!h||h.frames<l.peerFrames&&h.bytes<l.peerBytes),"Discovery lifetime budget exhausted");
   }
+  rateStats(){return Object.freeze({enabled:this.#rate!==null,denied:this.#rate?.denied??0})}
+  #chargeRate(peerId,h){
+    const r=this.#rate;if(!r)return;
+    const now=r.clock();check(Number.isFinite(now)&&now>=r.last,"Invalid or regressing discovery rate clock");
+    r.last=now;
+    const l=r.limits,reserved=r.pins.has(peerId),pool=reserved?r.reserved:r.shared;
+    if(!h.rate)h.rate={tokens:l.peerBurst,at:now};
+    refill(h.rate,now,l.peerBurst,l.peerPerSecond);
+    refill(pool,now,reserved?l.reservedBurst:l.sharedBurst,reserved?l.reservedPerSecond:l.sharedPerSecond);
+    if(h.rate.tokens<1||pool.tokens<1){r.denied=Math.min(Number.MAX_SAFE_INTEGER,r.denied+1);throw Error("Discovery rate budget exhausted")}
+    h.rate.tokens-=1;pool.tokens-=1;
+  }
   #reserve(peerId,wire){
     const h=this.#history.get(peerId),t=this.#totals,l=this.#limits;
     check(h,"Discovery identity not admitted");
@@ -74,6 +108,7 @@ export class DiscoveryNode{
     check(bytes<=3000,"Discovery frame cap");
     check(h.bytes+bytes<=l.peerBytes&&t.bytes+bytes<=l.totalBytes,"Discovery byte budget");
     check(h.inFlight<l.peerInFlight&&t.inFlight<l.totalInFlight,"Discovery concurrency budget");
+    this.#chargeRate(peerId,h);
     h.frames++;h.bytes+=bytes;h.inFlight++;t.frames++;t.bytes+=bytes;t.inFlight++;
     return ()=>{h.inFlight--;t.inFlight--};
   }
