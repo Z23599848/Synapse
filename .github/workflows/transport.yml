@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, engineering/p1-identity-prototype]
+    branches: [main, engineering/p1-identity-prototype, engineering/p1-webrtc-lab]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,4 +16,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node --version
-      - run: node --experimental-global-webcrypto --test tests/identity.test.mjs tests/transport.test.mjs tests/benchmark.test.mjs
+      - run: node --experimental-global-webcrypto --test tests/identity.test.mjs tests/transport.test.mjs tests/benchmark.test.mjs tests/discovery.test.mjs tests/introductions.test.mjs
