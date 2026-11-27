@@ -37,3 +37,5 @@ SR-07b lab verified and merged #38 (e180fe4). SR-07c candidate uses verified-cha
 SR-07c initial 131/131 and six workflows passed (45990677769); dedicated browser pending. SR-07d fairness alternatives and acceptance proposed in ../experiments/P1-FAIRNESS-REVIEW.md; no production threshold or implementation approved.
 
 SR-07c verified and merged #39 (c199683), 131/131 and dedicated Chromium 45996512388. SR-07d candidate retains hard lifetime limits and adds optional per-fingerprint and disjoint class rate buckets, with independently pinned reserved class and monotonic clock. No new service or wire change; full fairness, availability and production threshold decisions remain open. See ../experiments/P1-FAIRNESS-REVIEW.md.
+
+SR-07d initial 138/138 (45997134527) and six workflows passed; dedicated Chromium pending. P1-09a local identity persistence proposal deliberately separates reload continuity from migration or recovery authority; not accepted for production. See ../experiments/P1-IDENTITY-PERSISTENCE-DESIGN.md.
