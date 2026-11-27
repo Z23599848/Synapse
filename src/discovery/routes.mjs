@@ -29,7 +29,7 @@ export async function verifyRoute(wire,networkId,now=Date.now()){
 export class RouteCache{
  #records=new Map();
  constructor(networkId,{ledger}={}){validId(networkId);if(ledger!==undefined){check(ledger instanceof PersistentRouteGuard,"Invalid persistent route guard");ledger.assertNetwork(networkId)}this.networkId=networkId;this.ledger=ledger}
- async ingest(wire,now=Date.now()){
+ async ingest(wire,now){
   const rec=await (this.ledger?this.ledger.observe(wire,{now}):verifyRoute(wire,this.networkId,now)),id=rec.body.peerId,old=this.#records.get(id);
   if(old){check(rec.body.seq>=old.body.seq,"Stale route sequence");if(rec.body.seq===old.body.seq){check(rec.hash===old.hash,"Conflicting route sequence");return old}}
   check(old||this.#records.size<ROUTE_RECORD_LIMITS.cache,"Route cache full");this.#records.set(id,rec);return rec;
