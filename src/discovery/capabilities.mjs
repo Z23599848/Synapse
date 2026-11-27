@@ -53,7 +53,7 @@ export async function issueCapability(issuer,requestWire,routeWire,{allow=()=>fa
  const g={v:1,issuer:issuer.peerId,requestHash:await digest(reqBytes(b)),role:b.role,token,issued,expires:Math.min(issued+CAP_LIMITS.ttl,b.expires)};
  const wire=await signed(issuer,g,grantBytes);lifetime(g,clock());allowed(allow,b);return wire;
 }
-export async function redeemCapability(grantWire,requestWire,routeWire,{issuer,requester,allow=()=>false,replay,now,clock=Date.now()}={}){
+export async function redeemCapability(grantWire,requestWire,routeWire,{issuer,requester,allow=()=>false,replay,now,clock=Date.now}={}){
  const readTime=now===undefined?clock:()=>now;now=readTime();
  validId(issuer);validId(requester);
  const b=await verifiedRequest(requestWire,routeWire,now);check(b.requester===requester,"Wrong capability recipient");allowed(allow,b);
