@@ -6,13 +6,15 @@ const enc=new TextEncoder(),LIMIT=4;
 export class RouteDiscovery{
  constructor(node,networkId,{ledger}={}){check(!node.routeDiscovery,"Route discovery already enabled");this.node=node;this.cache=new RouteCache(networkId,{ledger});if(ledger!==undefined)ledger.assertScope(networkId,node.identity.peerId);this.seq=0;this.pending=new Map();this.closed=false;node.routeDiscovery=this}
  async advertise(endpoints,{allow=()=>false}={}){
-  check(!this.closed&&Array.isArray(endpoints)&&(endpoints.length===0||allow()===true),"Route consent required");
-  const seq=++this.seq,record=await signRoute(this.node.identity,{networkId:this.cache.networkId,seq,endpoints});
-  check(!this.closed&&seq===this.seq&&(endpoints.length===0||allow()===true),"Route advertisement cancelled");
+  check(!this.closed&&Array.isArray(endpoints),"Route consent required");
+  const snapshot=[...endpoints],positive=snapshot.length>0;
+  check(!positive||allow()===true,"Route consent required");
+  const seq=++this.seq,record=await signRoute(this.node.identity,{networkId:this.cache.networkId,seq,endpoints:snapshot});
+  check(!this.closed&&seq===this.seq&&(!positive||allow()===true),"Route advertisement cancelled");
   for(const [id,s] of this.node.links){
    if(!s.link.ready||s.link.closed)continue;
-   if(endpoints.length?!this.node.canDisclose("route",this.node.identity.peerId,id):this.node.restrictedDisclosure&&!s.routeDisclosed)continue;
-   this.node.send(s,"ROUTE_ADVERTISE",randomNonce(),{record});s.routeDisclosed=endpoints.length>0;
+   if(positive?!this.node.canDisclose("route",this.node.identity.peerId,id):this.node.restrictedDisclosure&&!s.routeDisclosed)continue;
+   this.node.send(s,"ROUTE_ADVERTISE",randomNonce(),{record});s.routeDisclosed=positive;
   }
   return record;
  }
