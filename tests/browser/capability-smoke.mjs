@@ -130,6 +130,7 @@ try{
   releaseWire=pack.wire;
   alternate.listen(0,"127.0.0.1");await once(alternate,"listening");
   const alt="http://127.0.0.1:"+alternate.address().port;
+  await evaluate(b,"import('/src/discovery/routes.mjs').then(()=>true)");
   await cmd("Target.closeTarget",{targetId:A.targetId});
   await evaluate(b,"(()=>{r2.node.close();r2.peer.close();return true})()");
   await stop(server);await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
