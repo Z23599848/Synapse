@@ -1,3 +1,4 @@
+import {PinnedNameLookup,NAME_LOOKUP_LIMITS} from "../src/discovery/name-lookup.mjs";
 import {DirectNameDiscovery} from "../src/discovery/name-discovery.mjs";
 import {openPersistentNameTable,issueNameRecord} from "../src/identity/names.mjs";
 import {deviceLedgerStorage} from "./support/strict-scope-storage.mjs";
@@ -333,4 +334,51 @@ test("direct names require actual authenticated binding and independently scoped
  node.attach(f.a.peerId,fake);
  await assert.rejects(names.publish(f.a.peerId,await f.issue(f.c,"genesis",1)),/publication denied/);
  await assert.rejects(node.receive(f.a.peerId,JSON.stringify({v:0,type:"NAME_ADVERTISE",id:randomNonce(),body:{record:await f.issue(f.a,"genesis",1)}})),/reception denied/);
+});
+
+async function lookupFixture(t){
+ const f=await nameDiscoveryFixture(t);
+ const {x,y}=await signedChannelPair(t,f.b,f.c);
+ const C=new DiscoveryNode(f.c,{restrictedAdmission:true,allowAdmission:p=>p.peerId===f.b.peerId});
+ // Existing B policy in direct fixture permits A only; use independent relay node
+ // on both actual authenticated links, retaining B's scoped history.
+ f.B.close();const relay=new DiscoveryNode(f.b,{restrictedAdmission:true,allowAdmission:p=>[f.a.peerId,f.c.peerId].includes(p.peerId),restrictedDisclosure:true,allowDisclosure:p=>p.kind==="name"});
+ relay.attach(f.c.peerId,x.protocol);C.attach(f.b.peerId,y.protocol);
+ const tc=await openPersistentNameTable({networkId:f.networkId,verifierPeerId:f.c.peerId,provision:true,factory:deviceLedgerStorage().factory,allow:()=>true,clock:f.clock});
+ let serve=true,query=true;
+ const responder=new PinnedNameLookup(relay,f.networkId,{table:f.tb,allowServe:p=>serve&&p.rootPeerId===f.a.peerId&&p.peerId===f.c.peerId,clock:f.clock});
+ const requester=new PinnedNameLookup(C,f.networkId,{table:tc,allowQuery:p=>query&&p.rootPeerId===f.a.peerId&&p.peerId===f.b.peerId,clock:f.clock});
+ t.after(()=>{relay.close();C.close();tc.close()});
+ return {...f,relay,C,rx:x,ry:y,tc,responder,requester,denyServe:()=>{serve=false},denyQuery:()=>{query=false},ask:()=>requester.query(f.b.peerId,f.a.peerId)};
+}
+test("pinned lookup obtains signed third-party name and withdrawal without direct link",async t=>{
+ const f=await lookupFixture(t);await f.tb.observe(await f.issue(f.a,"genesis",1),{rootPeerId:f.a.peerId});
+ assert.deepEqual(await f.ask(),{status:"observed",rootPeerId:f.a.peerId});assert.equal((await f.tc.resolve("genesis")).status,"single-candidate");
+ await f.tb.observe(await f.issue(f.a,"",2),{rootPeerId:f.a.peerId});
+ assert.deepEqual(await f.ask(),{status:"withdrawn",rootPeerId:f.a.peerId});assert.equal((await f.tc.resolve("genesis")).status,"not-found");assert.equal(f.C.links.has(f.a.peerId),false);
+});
+test("pinned lookup makes missing and policy denied records indistinguishable",async t=>{
+ const f=await lookupFixture(t);assert.deepEqual(await f.ask(),{status:"unavailable"});
+ await f.tb.observe(await f.issue(f.a,"genesis",1),{rootPeerId:f.a.peerId});f.denyServe();
+ assert.deepEqual(await f.ask(),{status:"unavailable"});assert.equal((await f.tc.resolve("genesis")).status,"not-found");
+ f.denyQuery();assert.throws(f.ask,/lookup denied/);
+});
+test("pinned lookup rejects stale response after newer local withdrawal",async t=>{
+ const f=await lookupFixture(t);await f.tb.observe(await f.issue(f.a,"genesis",1),{rootPeerId:f.a.peerId});await f.tc.observe(await f.issue(f.a,"",2),{rootPeerId:f.a.peerId});
+ await assert.rejects(f.ask(),/Stale name sequence/);await tick();await f.ry.protocol.discoveryQueue;assert.ok(f.ry.closed);assert.equal((await f.tc.resolve("genesis")).status,"not-found");
+});
+test("pinned lookup rejects unsolicited response",async t=>{
+ const f=await lookupFixture(t);f.rx.protocol.sendDiscovery(JSON.stringify({v:0,type:"NAME_RESPONSE",id:randomNonce(),body:{record:await f.issue(f.a,"genesis",1)}}));
+ await tick();await f.ry.protocol.discoveryQueue;assert.ok(f.ry.closed);assert.equal((await f.tc.resolve("genesis")).status,"not-found");
+});
+test("pinned lookup bounds pending work and rejects on detach",async t=>{
+ const f=await lookupFixture(t);f.ry.protocol.sendDiscovery=()=>{};
+ const requests=Array.from({length:NAME_LOOKUP_LIMITS.pending},()=>f.ask());
+ const settled=Promise.all(requests.map(p=>assert.rejects(p,/disconnected/)));
+ assert.throws(f.ask,/pending limit/);f.C.detach(f.b.peerId);await settled;
+});
+test("pinned lookup requires third party root and scoped persistent table",async t=>{
+ const f=await lookupFixture(t);
+ assert.throws(()=>f.requester.query(f.b.peerId,f.b.peerId),/third-party/);assert.throws(()=>f.requester.query(f.b.peerId,f.c.peerId),/third-party/);
+ const node=new DiscoveryNode(f.c);t.after(()=>node.close());assert.throws(()=>new PinnedNameLookup(node,f.networkId,{table:f.tb}),/scope mismatch/);
 });

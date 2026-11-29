@@ -35,3 +35,6 @@ For conversation/planning only: rough overall development estimate 25–30%, P1 
 3. P1-09h root-loss/migration decision and threat analysis; do not export nonextractable root private keys or imply identity continuity after root loss without a reviewed recovery mechanism.
 4. Review full cold-start and provider dependencies; execute only reproducible lab cases, mark external/physical blockers explicitly.
 5. Independent P1 review, owner-deferred C2–C7 disposition and preliminary legal review; approve P1 gate separately before P2 implementation. No parent issue closure based on these partial results.
+
+## Pinned name lookup checkpoint — 2026-11-29
+P1-09g.2a dependent candidate: fingerprint-targeted one-hop name lookup, explicit query/serve/disclosure consent, authenticated link and nonce binding, bounded four pending requests/5s deadline, signed current record or withdrawal from persistent snapshot, null for unavailable/denied, no automatic root admission or alias search. Six transport unit cases and actual Chromium lookup case added; CI pending. No recursive forwarding, global alias lookup, globally current resolution, delivery guarantees, root-loss recovery, physical C2–C7 or independent/production acceptance. Known root pin is required; unavailable does not prove absence.
