@@ -15,3 +15,6 @@ P2-01a exact encoding and bounds; P2-03 encryption suite/key agreement/security 
 
 ## Candidate profile encoding
 See ../protocols/P2-PROFILE-V1.md for exact proposed fields, canonical serialization, signature domain and local history semantics. Review internationalization, local removal retention and admission separately. Two synthetic reference signatures independently checked; no product implementation verified.
+
+## P2 profile storage research checkpoint — 2026-11-29
+P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.

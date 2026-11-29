@@ -76,3 +76,6 @@ P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 ident
 P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.
 
 P2-01a research: proposed precise signed profile v1 encoding in P2-PROFILE-V1.md; synthetic reference vectors verified separately, no runtime changes or CI/acceptance claim.
+
+## P2 profile storage research checkpoint — 2026-11-29
+P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.

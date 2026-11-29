@@ -20,3 +20,6 @@ Use Node WebCrypto/unit fixtures and real Chromium IndexedDB/WebRTC after interf
 
 ## Reference vectors (partial research evidence only)
 Two synthetic ECDSA P-256 profile fixtures generated/verified with Node 22.16.0 WebCrypto and independently verified with Python cryptography 46.0.4. Both digests and root fingerprints matched. This checks fixture construction, not S01–S14 or a repository implementation. Exact proposed negative cases in ../protocols/P2-PROFILE-V1.md. CI remains unavailable.
+
+## P2 profile storage research checkpoint — 2026-11-29
+P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.
