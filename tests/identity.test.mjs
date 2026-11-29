@@ -31,6 +31,26 @@ test("oversized wire and body rejected",async()=>{await assert.rejects(verify("x
 test("unknown fields rejected",async()=>{const x=JSON.parse(wire);x.body.extra="ignored?";await assert.rejects(verify(JSON.stringify(x)),/fields/);});
 test("answer binds exact offer and session",async()=>{const offer=await verify();const answer={...base,role:"answer",senderPeerId:b.peerId,recipientPeerId:a.peerId,nonce:randomNonce(),offerDigest:offer.digest};const w=await signSignal(b,answer,now);const ex={peerId:b.peerId,localPeerId:a.peerId,role:"answer",sessionId:base.sessionId,offerDigest:offer.digest};await verify(w,ex);await assert.rejects(verify(w,{...ex,offerDigest:c.peerId}),/digest/);await assert.rejects(verify(w,{...ex,sessionId:randomNonce()}),/session/);});
 test("noncanonical base64 rejected",()=>{assert.throws(()=>decode64("AB",1));assert.equal(encode64(Uint8Array.of(0)),"AA");});
+test("bounded base64 encoding handles chunk boundaries, offset views and large inputs",()=>{
+  assert.equal(encode64(new Uint8Array(0)),"");
+  assert.equal(encode64(new ArrayBuffer(0)),"");
+  assert.equal(encode64(Uint8Array.of(0,1,2)),"AAEC");
+  const raw=new Uint8Array([99,99,0,1,2,99]);
+  const view=new Uint8Array(raw.buffer,2,3);
+  assert.equal(encode64(view),"AAEC");
+  for(const size of [4095,4096,4097,8192]){
+    const buf=new Uint8Array(size);
+    for(let i=0;i<size;i++) buf[i]=i%251;
+    const enc=encode64(buf);
+    assert.equal(typeof enc,"string");
+    assert.ok(!enc.includes("=")&&!enc.includes("+")&&!enc.includes("/"));
+  }
+  const large=new Uint8Array(1048576);
+  for(let i=0;i<large.length;i++) large[i]=(i*7)%256;
+  const largeEnc=encode64(large);
+  assert.equal(largeEnc.length,Math.ceil(large.length*4/3));
+  assert.ok(!largeEnc.includes("=")&&!largeEnc.includes("+")&&!largeEnc.includes("/"));
+});
 
 // Test-only storage adapter: real WebCrypto and structuredClone, simulated transaction events.
 // Actual IndexedDB serialization/atomicity/durability is a separate Chromium acceptance test.
