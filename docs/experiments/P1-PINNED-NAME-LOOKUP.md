@@ -1,5 +1,5 @@
 # P1-09g.2a — fingerprint-targeted one-hop name lookup
-NET-002 #8 / ID-002 #5 / SEC-001 #19. Dependent on #51 exact b2693d2; do not integrate before prerequisite.
+NET-002 #8 / ID-002 #5 / SEC-001 #19. Prerequisite #51 exact b2693d2 verified and merged 069d89d. Candidate requires fresh CI.
 ## Decision
 Choose explicit known-root query rather than alias search or recursive DHT. A caller independently selects root and authenticated intermediary; a signed record is a hint, never a trust or routing grant. One root per query minimizes exposure; no enumeration API, no recursive forwarding or automatic network.
 ## Contract
