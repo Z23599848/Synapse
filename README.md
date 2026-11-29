@@ -37,3 +37,15 @@ P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity
 
 ## Pinned name lookup checkpoint — 2026-11-29
 P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 identity (46289039434), 222/222 integration (46289039252), all six workflows and actual Chromium lookup cases 46289039278 / 46289039270; merged #52 (3c6fc2f) under owner authorization. No recursive forwarding, global alias lookup, globally current resolution, delivery guarantees, root-loss recovery, physical C2–C7 or independent/production acceptance. Known root pin is required; unavailable does not prove absence.
+
+## P2 research preparation — 2026-11-29
+P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.
+
+## P2 profile storage research checkpoint — 2026-11-29
+P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.
+
+## P2-03a research checkpoint — 2026-11-29
+P2-03a cryptographic research: RFC 9180 HPKE Base (P-256/HKDF-SHA256/AES-128-GCM) evaluated as one-shot offline-capable candidate with separate signed encryption-key binding and sender signature proposed, not accepted. 9/9 isolated Node reference tests passed; Python independently reproduced the published A.3.1 vector. Replay and recipient-compromise limitations demonstrated; no full forward secrecy or deniability. Independent review, library assessment, exact message and key lifecycle contracts, real browser, durable replay, CI and gate disposition outstanding. See ADR-0009 and P2-E2EE-RESEARCH-2026-11-29.md.
+
+## P2-03b research checkpoint — 2026-11-29
+P2-03b research: proposed root-signed ECDH recipient certificate and signed opaque message envelope; current-only certificate policy, separate key roles, immutable retransmission identity, modeled conflict detection. 10/10 isolated Node reference tests passed (actual WebCrypto signatures, simulated history and opaque random ciphertext). Modeled maximum certificate/message/discovery/frame 636/1260/1383/1617 bytes. No combined HPKE seal/open protocol, durable replay, key custody or production implementation. CI and P1 gate remain blocked. See P2-MESSAGE-BINDING-V1.md and P2-KEY-BINDING-RESEARCH-2026-11-29.md.
