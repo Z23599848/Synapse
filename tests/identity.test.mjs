@@ -1,6 +1,6 @@
 import {createDeviceAuthorizedPeer} from "../src/transport/device-authorization.mjs";
 import {PeerLab} from "../src/transport/session.mjs";
-import {issueNameRecord,verifyNameRecord,ScopedNameTable,NAME_LIMITS} from "../src/identity/names.mjs";
+import {issueNameRecord,verifyNameRecord,ScopedNameTable,NAME_LIMITS,openPersistentNameTable} from "../src/identity/names.mjs";
 import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS,issueDeviceWithdrawal,openPersistentDeviceLedger,DEVICE_LEDGER_LIMITS} from "../src/identity/delegation.mjs";
 import {provisionPersistentIdentity,openPersistentIdentity} from "../src/identity/persistent.mjs";
 import test from "node:test";
@@ -558,4 +558,73 @@ test("successful periodic checks continue until explicit close",async t=>{
  const p=await deviceTransport(t,f,{monitor:fastMonitor});
  await monitorUntil(()=>calls>=3);assert.equal(p.closed,false);
  p.close();const count=calls;await monitorWait(350);assert.equal(calls,count);
+});
+
+async function durableNameFixture(t){
+ const {factory,state}=deviceLedgerStorage();let time=now,allowed=true;
+ const config={...nameOpts,verifierPeerId:c.peerId,factory,clock:()=>time,allow:()=>allowed};
+ const open=async(provision,extra={})=>{const table=await openPersistentNameTable({...config,provision,...extra});t.after(()=>table.close());return table};
+ const table=await open(true);return {factory,state,config,open,table,advance:ms=>{time+=ms},consent:v=>{allowed=v}};
+}
+test("persistent names require explicit scope provisioning",async t=>{
+ const f=await durableNameFixture(t);
+ await assert.rejects(f.open(true),/already provisioned/);
+ await assert.rejects(f.open(false,{verifierPeerId:b.peerId}),/missing name history/);
+ await assert.rejects(f.open(false,{networkId:b.peerId}),/missing name history/);
+ await assert.rejects(openPersistentNameTable({...f.config,factory:deviceLedgerStorage().factory}),/not provisioned/);
+ assert.deepEqual(await f.table.resolve("missing"),{status:"not-found",roots:[]});
+});
+test("persistent names retain collision and rename across reopen",async t=>{
+ const f=await durableNameFixture(t);
+ await observeName(f.table,await named(a,"shared",1));await observeName(f.table,await named(b,"shared",1),b);
+ f.table.close();const table=await f.open(false);
+ assert.deepEqual(await table.resolve("shared"),{status:"ambiguous",roots:[a.peerId,b.peerId].sort()});
+ await observeName(table,await named(a,"genesis",2));
+ assert.deepEqual(await table.resolve("shared"),{status:"single-candidate",roots:[b.peerId]});
+ assert.deepEqual(await table.resolve("genesis"),{status:"single-candidate",roots:[a.peerId]});
+});
+test("persistent withdrawal survives expiry and rejects stale or conflicting record",async t=>{
+ const f=await durableNameFixture(t),first=await named(a,"genesis",1);
+ await observeName(f.table,first);await observeName(f.table,await named(a,"",2));f.table.close();
+ f.advance(NAME_LIMITS.ttlMs+1);const table=await f.open(false);
+ assert.equal((await table.resolve("genesis")).status,"not-found");
+ const fresh=(seq)=>named(a,"genesis",seq,{clock:f.config.clock});
+ await assert.rejects(observeName(table,await fresh(1)),/Stale/);
+ await assert.rejects(observeName(table,await fresh(2)),/Conflicting/);
+ await observeName(table,await fresh(3));assert.equal((await table.resolve("genesis")).status,"single-candidate");
+});
+test("persistent expiry retains sequence and rejects clock rollback after reopen",async t=>{
+ const f=await durableNameFixture(t);
+ await observeName(f.table,await named(a,"genesis",5,{ttlMs:10}));
+ f.advance(10);assert.equal((await f.table.resolve("genesis")).status,"not-found");f.table.close();
+ f.advance(-1);await assert.rejects(f.open(false),/clock rollback/);f.advance(1);
+ const table=await f.open(false);await assert.rejects(observeName(table,await named(a,"genesis",4,{clock:f.config.clock})),/Stale/);
+});
+test("persistent names serialize concurrent handles without losing withdrawal or distinct roots",async t=>{
+ const f=await durableNameFixture(t),other=await f.open(false);
+ const wa=await named(a,"shared",1),wb=await named(b,"shared",1),wd=await named(a,"",2);
+ await Promise.all([observeName(f.table,wa),observeName(other,wb,b)]);
+ await Promise.all([observeName(f.table,wd),observeName(other,wa).catch(e=>assert.match(e.message,/Stale/))]);
+ assert.deepEqual(await other.resolve("shared"),{status:"single-candidate",roots:[b.peerId]});
+ await assert.rejects(observeName(other,wa),/Stale/);
+});
+test("persistent names reverify stored signatures and reject corrupt state",async t=>{
+ const f=await durableNameFixture(t);await observeName(f.table,await named(a,"genesis",1));
+ const k=JSON.stringify([nameNetwork,c.peerId]),saved=structuredClone(f.state.rows.get(k));
+ const bad=structuredClone(saved),wire=JSON.parse(bad.rows[0][1]);wire.body.name="changed";bad.rows[0][1]=JSON.stringify(wire);f.state.rows.set(k,bad);
+ await assert.rejects(f.table.resolve("changed"),/signature/);
+ await assert.rejects(observeName(f.table,await named(a,"genesis",2)),/signature/);
+ f.state.rows.set(k,{...saved,rows:[["bad"]]});await assert.rejects(f.table.resolve("genesis"),/Invalid name history row/);
+});
+test("persistent names enforce live consent, root pin, and closed handle",async t=>{
+ const f=await durableNameFixture(t),w=await named(a,"genesis",1);
+ await assert.rejects(observeName(f.table,w,b),/Unexpected name/);
+ f.consent(false);await assert.rejects(observeName(f.table,w),/consent/);await assert.rejects(f.table.resolve("genesis"),/consent/);
+ f.consent(true);await observeName(f.table,w);f.table.close();await assert.rejects(f.table.resolve("genesis"),/closed/);
+});
+test("persistent names bound retained roots without eviction",async t=>{
+ const f=await durableNameFixture(t);await observeName(f.table,await named(a,"",1));
+ for(let i=1;i<NAME_LIMITS.roots;i++){const root=await createIdentity();await observeName(f.table,await named(root,"",1),root)}
+ await assert.rejects(observeName(f.table,await named(b,"other",1),b),/full/);
+ await observeName(f.table,await named(a,"genesis",2));assert.equal((await f.table.resolve("genesis")).status,"single-candidate");
 });
