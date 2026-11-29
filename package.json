@@ -1,0 +1,20 @@
+{
+  "name": "synapse",
+  "version": "0.1.0",
+  "description": "A peer-to-peer social platform and cooperative AI inference network prototype",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --experimental-global-webcrypto --test tests/identity.test.mjs tests/transport.test.mjs tests/benchmark.test.mjs tests/discovery.test.mjs tests/introductions.test.mjs tests/dna.test.mjs tests/cdn.test.mjs tests/cdn-repair.test.mjs tests/dna-storage.test.mjs tests/returning.test.mjs tests/release.test.mjs tests/rendezvous.test.mjs tests/routes.test.mjs tests/capabilities.test.mjs tests/provider-trust.test.mjs",
+    "test:identity": "node --experimental-global-webcrypto --test tests/identity.test.mjs",
+    "test:transport": "node --experimental-global-webcrypto --test tests/transport.test.mjs tests/benchmark.test.mjs",
+    "test:discovery": "node --experimental-global-webcrypto --test tests/discovery.test.mjs tests/rendezvous.test.mjs tests/routes.test.mjs tests/capabilities.test.mjs",
+    "test:dna": "node --experimental-global-webcrypto --test tests/dna.test.mjs tests/cdn.test.mjs tests/cdn-repair.test.mjs tests/dna-storage.test.mjs",
+    "test:browser": "node tests/browser/webrtc-smoke.mjs",
+    "test:browser:reliability": "node tests/browser/webrtc-reliability.mjs",
+    "validate:foundation": "python tools/validate_foundation.py"
+  }
+}
