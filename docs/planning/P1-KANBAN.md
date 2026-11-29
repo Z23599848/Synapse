@@ -1,4 +1,4 @@
-# P1 Kanban / To-Do snapshot — 2026-11-27
+# P1 Kanban / To-Do snapshot — 2026-11-29
 Versioned board, not native GitHub Projects. Parent issues remain canonical and open; Review means bounded lab evidence exists, not requirement acceptance.
 | State | Work | Parent | Evidence / remaining |
 |---|---|---|---|
@@ -30,8 +30,11 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | P1-09e.3b outbound application authorization | #5 #6 #19 | 60/60 identity, 201/201 integration, six workflows and both Chromium cases; merged #48 |
 | Review | P1-09e.4 controlled authorization overhead | #5 #6 #19 #21 | 640 RTTs, 640 checks, six workflows; merged #49 |
 | Review | P1-09f durable name history | #5 #8 #19 | 68/68 identity, 209/209 integration, six workflows and two dedicated Chromium cases; merged #50 |
-| In progress | P1-09g.1 direct name publication | #5 #8 #19 | seven unit cases and dedicated browser case; CI pending |
-| Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
+| Review | P1-09g.1 direct name publication | #5 #8 #19 | 69/69 identity, 216/216 integration, six workflows, two Chromium cases; #51 unmerged, human review and reconciliation CI pending |
+| Review | P1-10a readiness/evidence consolidation | #19 #21 | self-assessment in P1-READINESS-001, no independent approval |
+| Backlog | P1-09g.2 bounded name lookup | #8 #19 | design before implementation; independent pins and disclosure |
+| Backlog | P1-09h recovery and migration | #5 #19 | root-loss tradeoffs, no unsafe key export; physical test blocked |
+| Backlog | P1-10 independent security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 merged dfdbdb9; PR #29 merged 97d3549 after all six workflows passed on 14f3b74. R9 remains bounded lab evidence; provider discovery and physical/independent review open.
 
@@ -51,4 +54,4 @@ P1-09e.3b final head dcdbf07e22ec044ef2ab2c4ee7249a489c8bf8c3 passed 60/60 ident
 
 P1-09e.4 exact head 3b08af55fbac3714bfa9d6680846b8560977c43d passed 60/60 identity (46278500063), 201/201 integration (46278500074), six workflows and two actual Chromium benchmarks (46278500078 / 46278500299; 640 measured RTTs, 640 measured ledger checks). Median RTT baseline 0.5/0.4, inbound 1.4/1.4, outbound 1.4/1.3, both 2.2/2.1 ms; both p95 2.7/2.5 ms, max 2.8/7.7 ms. Merged #49 (9d09775) under owner authorization. P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity (46282097600), 209/209 integration (46282097624), six workflows and actual Chromium multi-tab persistence cases 46282097607 / 46282097625; merged #50 (0b4f24f) under owner authorization. No global name uniqueness, distributed discovery, transport trust, rollback resistance to malicious storage replacement, physical migration or independent acceptance. Snapshot resolution is not a global or continuously current view. Physical C2–C7 deferred; P1 open.
 
-P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity (46282097600), 209/209 integration (46282097624), six workflows and actual Chromium multi-tab persistence cases 46282097607 / 46282097625; merged #50 (0b4f24f) under owner authorization. P1-09g.1 candidate: direct root-signed name publication over authenticated DiscoveryNode links, independent scope and peer pins, explicit send/receive and disclosure policy, live consent at persistent commit, existing discovery replay/resource budgets. Six transport and one identity regression plus real Chromium two-root publication case; exact-head CI pending. Root-as-transport-peer only; no delegated device name publication, third-party forwarding, automatic lookup, global uniqueness, cold-start solution, malicious storage rollback protection or independent acceptance. Publication enqueues, no delivery acknowledgment; already committed data cannot be recalled. Physical C2–C7 deferred; P1 open.
+P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity (46282097600), 209/209 integration (46282097624), six workflows and actual Chromium multi-tab persistence cases 46282097607 / 46282097625; merged #50 (0b4f24f) under owner authorization. P1-09g.1 exact head f6ef089b0a022aeff3f57109443d5c758ef1ecbd passed 69/69 identity (46286849779), 216/216 integration (46286849799), all six workflows and actual Chromium direct publication cases 46286849828 / 46286849790. Original implementation bca9908 also passed six workflows; successor changed execution status only. PR #51 remains draft, unmerged, pending human review and reconciliation-head CI. Root-as-transport-peer only; no delegated device name publication, third-party forwarding, automatic lookup, global uniqueness, cold-start solution, malicious storage rollback protection or independent acceptance. Publication enqueues, no delivery acknowledgment; already committed data cannot be recalled. Physical C2–C7 deferred; P1 open.
