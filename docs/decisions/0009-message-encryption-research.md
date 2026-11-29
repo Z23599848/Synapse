@@ -18,3 +18,6 @@ P2-03c research: combined previously tested single-shot HPKE subset, root-signed
 
 ## P2-04a research checkpoint
 P2-04a research: proposed signed delivery receipt and inbox/outbox transaction contract. Actual isolated Node 22.16.0 built-in experimental SQLite harness 12/12 tests passed, with on-disk commit/rollback, database handle close/reopen, immutable retries, signed ACK checks, quota, removal and clock high-water. Synthetic preverified opaque input only; single fixed sender/recipient in one database; no combined HPKE, physical crash/reboot, IndexedDB or network. No production dependency or DB change. See P2-DELIVERY-V1.md and P2-DELIVERY-RESEARCH-2026-11-29.md. CI/P1 gate and independent crypto review remain blocked.
+
+## P2-04b research checkpoint
+P2-04b research: actual signed HPKE objects, two separately scoped SQLite files, signed-byte digest receipts, commit before receipt, immutable retry after same-process reopen. Node v22.16.0 10/10 local reference tests passed. Concurrent calls may decrypt twice but one row/one plaintext release; postcommit consent loss suppresses receipt but cannot undo acceptance. Shared in-process keys, clock and policy; no WebRTC, IndexedDB, separate process, durable key custody or crash proof. See P2-PERSISTENT-DELIVERY-RESEARCH.md. P1 gate, CI, independent crypto review and product implementation still open.
