@@ -10,6 +10,14 @@ function inboundConfig(value){
  requireThat(Number.isInteger(timeoutMs)&&timeoutMs>=INBOUND_AUTH_LIMITS.minTimeoutMs&&timeoutMs<=INBOUND_AUTH_LIMITS.maxTimeoutMs,"Invalid inbound authorization timeout");
  return Object.freeze({check:value.check,timeoutMs});
 }
+export const OUTBOUND_AUTH_LIMITS=Object.freeze({...INBOUND_AUTH_LIMITS});
+function outboundConfig(value){
+ if(value===null)return null;
+ requireThat(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).every(k=>["check","timeoutMs"].includes(k))&&typeof value.check==="function","Invalid outbound authorization");
+ const timeoutMs=value.timeoutMs??OUTBOUND_AUTH_LIMITS.defaultTimeoutMs;
+ requireThat(Number.isInteger(timeoutMs)&&timeoutMs>=OUTBOUND_AUTH_LIMITS.minTimeoutMs&&timeoutMs<=OUTBOUND_AUTH_LIMITS.maxTimeoutMs,"Invalid outbound authorization timeout");
+ return Object.freeze({check:value.check,timeoutMs});
+}
 const PEER = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 function requireThat(ok, message) { if (!ok) throw Error(message); }
@@ -32,8 +40,9 @@ export function authenticatedPeerBinding(link){return link?.ready&&!link.closed?
 // Reliable ordered channel protocol. Start only after verified signaling.
 export class LabChannel {
   #inbound;#frames=[];#bytes=0;#running=false;#cancel=null;
-  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}, inboundAuthorization=null}={}) {
-    this.#inbound=inboundConfig(inboundAuthorization);
+  #outbound;#outFrames=[];#outBytes=0;#outRunning=false;#outCancel=null;
+  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}, inboundAuthorization=null,outboundAuthorization=null}={}) {
+    this.#inbound=inboundConfig(inboundAuthorization);this.#outbound=outboundConfig(outboundAuthorization);
     requireThat(TOKEN.test(session),"Invalid session");
     this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;this.initiator=initiator;this.onHandshake=onHandshake;
     this.discoveryHandler=null;this.discoveryQueue=Promise.resolve();this.discoveryPending=0;this.discoveryReceived=0;this.discoverySent=0;
@@ -67,7 +76,35 @@ export class LabChannel {
     const wire=JSON.stringify(frame);
     const bytes=enc.encode(wire).length, limit=this.maxMessage();
     requireThat(bytes<=LIMITS.frame && (limit===0||bytes<=limit) && this.channel.bufferedAmount+bytes<=LIMITS.queue,"Backpressure or message limit");
-    this.channel.send(wire);
+    if(!this.#outbound||type==="HELLO"){this.channel.send(wire);return}
+    requireThat(this.ready&&["PING","PONG","DISCOVERY"].includes(type),"Invalid outbound application frame");
+    requireThat(this.#outFrames.length<OUTBOUND_AUTH_LIMITS.frames&&this.#outBytes+bytes<=OUTBOUND_AUTH_LIMITS.bytes,"Outbound authorization queue limit");
+    this.#outFrames.push({wire,bytes});this.#outBytes+=bytes;
+    if(!this.#outRunning){this.#outRunning=true;void this.#drainOutbound()}
+  }
+  async #drainOutbound(){
+    try{
+      while(!this.closed&&this.#outFrames.length){
+        const entry=this.#outFrames[0];let timer;
+        try{
+          const decision=await Promise.race([
+            new Promise((_,reject)=>{
+              this.#outCancel=()=>reject(Error("Outbound authorization cancelled"));
+              timer=setTimeout(()=>reject(Error("Outbound authorization timeout")),this.#outbound.timeoutMs);
+            }),
+            Promise.resolve().then(()=>this.closed?false:this.#outbound.check())
+          ]);
+          if(this.closed)return;
+          requireThat(decision===true,"Outbound authorization denied");
+        }finally{clearTimeout(timer);this.#outCancel=null}
+        if(this.closed)return;
+        const limit=this.maxMessage();
+        requireThat(this.ready&&this.channel.readyState==="open"&&entry.bytes<=LIMITS.frame&&(limit===0||entry.bytes<=limit)&&this.channel.bufferedAmount+entry.bytes<=LIMITS.queue,"Backpressure or message limit");
+        this.channel.send(entry.wire);
+        this.#outFrames.shift();this.#outBytes-=entry.bytes;
+      }
+    }catch(e){if(!this.closed)this.close(e?.message||"Outbound authorization failed")}
+    finally{this.#outRunning=false}
   }
   setDiscoveryHandler(handler) {
     requireThat(this.ready&&!this.closed&&typeof handler==="function"&&!this.discoveryHandler,"Discovery handler not allowed");
@@ -145,6 +182,7 @@ export class LabChannel {
     if(this.closed)return;
     this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);clearInterval(this.openPoll);
     this.#frames=[];this.#bytes=0;this.#cancel?.();
+    this.#outFrames=[];this.#outBytes=0;this.#outCancel?.();
     if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
     for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
     try{this.channel.close()}catch{}
@@ -162,9 +200,9 @@ function waitForIce(pc) {
   });
 }
 export class PeerLab {
-  #inbound;
-  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config),inboundAuthorization=null}={}) {
-    this.#inbound=inboundConfig(inboundAuthorization);
+  #inbound;#outbound;
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config),inboundAuthorization=null,outboundAuthorization=null}={}) {
+    this.#inbound=inboundConfig(inboundAuthorization);this.#outbound=outboundConfig(outboundAuthorization);
     requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
     this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
     this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
@@ -207,7 +245,7 @@ export class PeerLab {
   attach(c){this.channel=c;this.record("channel-attached");this.activate()}
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
-    this.protocol=new LabChannel(this.channel,this.session,{inboundAuthorization:this.#inbound,initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
+    this.protocol=new LabChannel(this.channel,this.session,{inboundAuthorization:this.#inbound,outboundAuthorization:this.#outbound,initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
       if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
     authenticatedBindings.set(this.protocol,Object.freeze({local:this.identity.peerId,peerId:this.peerId}));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {LabChannel,parseFrame,LIMITS,INBOUND_AUTH_LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
+import {LabChannel,parseFrame,LIMITS,INBOUND_AUTH_LIMITS,OUTBOUND_AUTH_LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
 import {DiscoveryNode} from "../src/discovery/node.mjs";
 import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
 class Channel extends EventTarget{
@@ -225,5 +225,51 @@ test("invalid inbound gate configuration fails before peer allocation",async()=>
  const [a,b]=await Promise.all([createIdentity(),createIdentity()]);let allocations=0;
  for(const inboundAuthorization of [true,{check:()=>true,timeoutMs:99},{check:()=>true,timeoutMs:2001},{check:1},{check:()=>true,extra:1}])
   assert.throws(()=>new PeerLab(a,b.peerId,{inboundAuthorization,pcFactory:()=>{allocations++;return new PC()}}),/Invalid inbound authorization/);
+ assert.equal(allocations,0);
+});
+
+test("outbound authorization serializes discovery and preserves wire sequence",async t=>{
+ let calls=0,release;const {x,y,a}=await pair(t,{outboundAuthorization:{check:()=>{calls++;return new Promise(r=>{release=r})}}});
+ const received=[];y.setDiscoveryHandler(v=>received.push(v));
+ x.sendDiscovery("one");x.sendDiscovery("two");await gateUntil(()=>calls===1);
+ assert.equal(a.sent.length,1);release(true);await gateUntil(()=>calls===2);
+ assert.equal(a.sent.length,2);release(true);await gateUntil(()=>received.length===2);
+ assert.deepEqual(received,["one","two"]);assert.deepEqual(a.sent.map(w=>JSON.parse(w).seq),[1,2,3]);
+});
+test("outbound checks cover both PING and automatic PONG",async t=>{
+ let calls=0;const cfg={outboundAuthorization:{check:()=>{calls++;return true}}};
+ const {x,y}=await pair(t,cfg,cfg);assert.ok(await x.ping()>=0);assert.equal(calls,2);assert.equal(y.receivedPings,1);
+});
+test("outbound denied direct ping never transmits",async t=>{
+ const {x,y,a}=await pair(t,{outboundAuthorization:{check:()=>false}});
+ await assert.rejects(x.ping(),/Outbound authorization denied/);assert.equal(a.sent.length,1);assert.equal(y.receivedPings,0);assert.ok(x.closed);
+});
+test("outbound denial prevents automatic PONG",async t=>{
+ const {x,y,a}=await pair(t,{outboundAuthorization:{check:()=>false}});
+ const p=y.ping(),handled=assert.rejects(p,/manual/);await gateUntil(()=>x.closed);
+ assert.equal(a.sent.length,1);y.close("manual");await handled;
+});
+test("outbound nonliteral approvals and rejection discard discovery",async t=>{
+ for(const check of [()=>1,()=>Promise.resolve("true"),()=>{throw Error("storage failed")}]){const {x,y,a}=await pair(t,{outboundAuthorization:{check}});let n=0;y.setDiscoveryHandler(()=>n++);x.sendDiscovery("one");await gateUntil(()=>x.closed);assert.equal(n,0);assert.equal(a.sent.length,1)}
+});
+test("outbound queue overflow closes and drops queued frames",async t=>{
+ let calls=0,release;const {x,y,a}=await pair(t,{outboundAuthorization:{check:()=>{calls++;return new Promise(r=>{release=r})}}});
+ y.setDiscoveryHandler(()=>{});x.sendDiscovery("first");await gateUntil(()=>calls===1);
+ for(let i=1;i<OUTBOUND_AUTH_LIMITS.frames;i++)x.sendDiscovery("queued");
+ assert.throws(()=>x.sendDiscovery("overflow"),/Outbound authorization queue limit/);assert.ok(x.closed);release(true);await tick();assert.equal(calls,1);assert.equal(a.sent.length,1);
+});
+test("outbound timeout and close prevent late transmission",async t=>{
+ for(const manual of [false,true]){let release;const {x,a}=await pair(t,{outboundAuthorization:{timeoutMs:100,check:()=>new Promise(r=>{release=r})}});
+ x.sendDiscovery("one");await gateUntil(()=>!!release);if(manual)x.close("manual");else await gateUntil(()=>x.closed);
+ release(true);await gateDelay(150);assert.equal(a.sent.length,1);assert.ok(x.closed)}
+});
+test("outbound rechecks backpressure at send time",async t=>{
+ let release;const {x,a}=await pair(t,{outboundAuthorization:{check:()=>new Promise(r=>{release=r})}});
+ const p=x.ping(),handled=assert.rejects(p,/Backpressure/);await gateUntil(()=>!!release);a.bufferedAmount=LIMITS.queue;release(true);await handled;assert.equal(a.sent.length,1);assert.ok(x.closed);
+});
+test("invalid outbound config denies before peer allocation",async()=>{
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]);let allocations=0;
+ for(const outboundAuthorization of [true,{check:()=>true,timeoutMs:99},{check:()=>true,timeoutMs:2001},{check:1},{check:()=>true,extra:1}])
+  assert.throws(()=>new PeerLab(a,b.peerId,{outboundAuthorization,pcFactory:()=>{allocations++;return new PC()}}),/Invalid outbound authorization/);
  assert.equal(allocations,0);
 });
