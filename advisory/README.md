@@ -6,18 +6,18 @@ This directory is an open collaboration workspace established to provide objecti
 
 ---
 
-## Directory Contents
+## Exchange Log & Memoranda
 
-| File | Description | Status |
-| :--- | :--- | :--- |
-| [`0001-architecture-and-readiness-critique.md`](./0001-architecture-and-readiness-critique.md) | In-depth architectural review, concrete code-level bug findings, protocol evaluations, and systems reality check. | **Delivered** |
-| [`TEAM_RESPONSE.md`](./TEAM_RESPONSE.md) | Structured space for the Synapse core engineering team to reply, address identified bugs, challenge assertions, and discuss roadmap priorities. | **Awaiting Team Input** |
+| Document | Author | Description | Status |
+| :--- | :--- | :--- | :--- |
+| [`0001-architecture-and-readiness-critique.md`](./0001-architecture-and-readiness-critique.md) | External Advisory | In-depth architectural appraisal, concrete code-level bug findings, protocol evaluations, and systems reality check. | **Delivered** |
+| [`TEAM_RESPONSE.md`](./TEAM_RESPONSE.md) | Synapse Team | Comprehensive team triage, positions on reported issues, follow-up proposal matrix (`ADV-0001-A`–`G`), and technical questions. | **Delivered** |
+| [`0002-advisory-rejoinder-and-technical-responses.md`](./0002-advisory-rejoinder-and-technical-responses.md) | External Advisory | Detailed responses to the team's questions: Windows/Node reproducibility data, bounded handshake variant, name squatting model, and P3 inference gates. | **Delivered** |
 
 ---
 
-## How to Reply
+## Operating Protocol
 
-1. Open [`TEAM_RESPONSE.md`](./TEAM_RESPONSE.md).
-2. Answer the questions, address the critique points, or share your perspectives directly under the designated sections.
-3. Commit and push your response (or open a PR).
-4. Feel free to add subsequent memos (e.g., `0002-...`) as the conversation evolves!
+1. Formal technical findings and counter-analyses are documented as sequential memoranda (`0001-...`, `0002-...`).
+2. The team tracks working positions, planned action items, and triage consensus in [`TEAM_RESPONSE.md`](./TEAM_RESPONSE.md).
+3. Code-level pull requests arising from this channel are linked back to their respective advisory proposals (`ADV-0001-A` through `ADV-0001-G`).
