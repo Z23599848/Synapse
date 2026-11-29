@@ -23,9 +23,10 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | P1-09a local identity persistence | #4 #5 #19 | 22/22 identity, 146/146 integration, six workflows, Chromium 46001513537; merged #41 |
 | Review | P1-09b root-signed device authorization and possession | #5 #19 | 30/30 identity, 154/154 integration; all six workflows and dedicated Chromium 46005335201 passed; merged #42 |
 | Review | P1-09c.1 local withdrawal/rotation ledger | #5 #19 | 38/38 identity, 162/162 integration, six workflows, Chromium 46013631751; merged #43 |
-| Review | P1-09d scoped names and collision handling | #5 #8 #19 | 46/46 identity, 170/170 integration, six workflows, Chromium 46260173816; #44 draft pending human review |
-| In progress | P1-09e.1 device-authorized signaling | #5 #6 #19 | dependent candidate, exact CI pending |
-| Backlog | Live transport frame enforcement and durable name history | #5 #8 #19 | separate design and integration outstanding |
+| Review | P1-09d scoped names and collision handling | #5 #8 #19 | 46/46 identity, 170/170 integration, six workflows, Chromium 46260173816; merged #44 |
+| Review | P1-09e.1 device-authorized signaling | #5 #6 #19 | 53/53 identity, 177/177 integration, six workflows and two browser cases passed; reconciliation-head CI pending |
+| Ready after #45 | P1-09e.2 bounded live-session authorization | #5 #6 #19 | design proposal; verify against merged #45 before code |
+| Backlog | Per-frame enforcement and durable name history | #5 #8 #19 | separate design and integration outstanding |
 | Backlog | P1-10 security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 merged dfdbdb9; PR #29 merged 97d3549 after all six workflows passed on 14f3b74. R9 remains bounded lab evidence; provider discovery and physical/independent review open.
@@ -34,4 +35,4 @@ Security checkpoint (current; historical run details remain in evaluation/runs a
 
 P1-09d candidate: root-signed scoped names and bounded volatile collision table, eight new unit cases and dedicated Chromium name exchange added; exact-head CI pending. No global name uniqueness, durable name history, discovery propagation or name-based transport authorization.
 
-P1-09d PR #44 exact head d2fccb25ff08c70388137d500522b5e7d6171922 passed 46/46 identity (46260173692), 170/170 integration (46260173755), all six workflows, and dedicated Chromium 46260173816. Earlier 00ee2db browser coverage omission corrected baa426c. Human review requested; draft remains unmerged. P1-09e.1 dependent candidate adds an opt-in device-authorized PeerLab wrapper requiring exact current persistent device-auth certificate, independently pinned root/device/local verifier, and explicit consent before peer allocation, signaling operations and ping, rechecking after operations and closing on denial. Seven new unit cases and real WebRTC/IndexedDB browser case added; exact candidate CI pending. No per-frame or automatic live-session revocation.
+P1-09d exact head d2fccb25ff08c70388137d500522b5e7d6171922 passed 46/46 identity (46260173692), 170/170 integration (46260173755), six workflows and dedicated Chromium 46260173816; merged #44 (d07bcc1) after explicit owner authorization. Prior browser coverage omission at 00ee2db corrected baa426c. P1-09e.1 PR #45 head 3b2e0dee3cbe01e0f4bf746bf4cb9767431ab040 passed 53/53 identity (46265568039), 177/177 integration (46265567974), all six workflows, real Chromium WebRTC/IndexedDB device authorization case in 46265567976 and 46265567969. Reconciled against merged #44 without rewriting history; exact reconciliation-head CI pending. Do not merge before final checks.
