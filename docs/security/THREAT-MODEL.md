@@ -70,3 +70,6 @@ P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 ident
 
 ## P2 research preparation — 2026-11-29
 P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.
+
+## P2-03a research checkpoint — 2026-11-29
+P2-03a cryptographic research: RFC 9180 HPKE Base (P-256/HKDF-SHA256/AES-128-GCM) evaluated as one-shot offline-capable candidate with separate signed encryption-key binding and sender signature proposed, not accepted. 9/9 isolated Node reference tests passed; Python independently reproduced the published A.3.1 vector. Replay and recipient-compromise limitations demonstrated; no full forward secrecy or deniability. Independent review, library assessment, exact message and key lifecycle contracts, real browser, durable replay, CI and gate disposition outstanding. See ADR-0009 and P2-E2EE-RESEARCH-2026-11-29.md.

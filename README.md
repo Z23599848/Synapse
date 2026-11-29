@@ -43,3 +43,6 @@ P2 research preparation: proposed local-first social plan, ADR-0008 and test mat
 
 ## P2 profile storage research checkpoint — 2026-11-29
 P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.
+
+## P2-03a research checkpoint — 2026-11-29
+P2-03a cryptographic research: RFC 9180 HPKE Base (P-256/HKDF-SHA256/AES-128-GCM) evaluated as one-shot offline-capable candidate with separate signed encryption-key binding and sender signature proposed, not accepted. 9/9 isolated Node reference tests passed; Python independently reproduced the published A.3.1 vector. Replay and recipient-compromise limitations demonstrated; no full forward secrecy or deniability. Independent review, library assessment, exact message and key lifecycle contracts, real browser, durable replay, CI and gate disposition outstanding. See ADR-0009 and P2-E2EE-RESEARCH-2026-11-29.md.
