@@ -79,3 +79,6 @@ P2-01a research: proposed precise signed profile v1 encoding in P2-PROFILE-V1.md
 
 ## P2 profile storage research checkpoint — 2026-11-29
 P2-01b proposed profile-store schema and explicit provision/observe/read/remove/close semantics in P2-PROFILE-STORE-V1.md. Research-only local reference: 12/12 Node tests, 2 independently checked committed signatures, modeled nested profile/discovery/frame 1012/1645/2887 bytes. No real IndexedDB, transport or P2 runtime verification; CI blocked.
+
+## P2-02 research checkpoint — 2026-11-29
+P2-02 research checkpoint: proposed direct profile exchange on an authenticated root-to-root link, independent admission/disclosure/receive consent, bounded discovery frame, no acknowledgment or forwarding. Twelve local Node reference tests passed using actual WebCrypto and simulated link/storage; real signed max-size profile/discovery/frame 1012/1645/2887 bytes. Local Chromium attempt blocked at loopback page navigation (ERR_BLOCKED_BY_ADMINISTRATOR); no WebRTC or IndexedDB evidence. See P2-PROFILE-EXCHANGE-V1.md and P2-PROFILE-EXCHANGE-RESEARCH-2026-11-29.md. CI and P1 gate remain blocked; no production implementation or dependency change.
