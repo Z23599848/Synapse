@@ -11,3 +11,5 @@ Latest #55 head 5af9085: all six workflows failed (46297798182, 46297798177, 462
 #55 head 8d218a4: all six workflows report failure (46299108881, 46299108868, 46299108866, 46299108809, 46299108873, 46299108920). #54 unchanged. No blind retries or settings changes. Local HPKE reference is not repository CI or an approved crypto implementation. Owner diagnosis remains required.
 
 #55 head f35c77f: six workflow failures (46319904977, 46319904981, 46319904994, 46319904972, 46319904990, 46319905056). #54 unchanged. No additional blind retries, account changes or merge. P2-03b isolated reference does not replace repository CI.
+
+#55 head 33e6726: all six failed (46321557820, 46321557815, 46321557821, 46321557813, 46321557841, 46321557818). #54 unchanged. Local reference tests are not CI replacement; no blind retries or account changes. No new diagnosis inferred.
