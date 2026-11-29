@@ -495,3 +495,67 @@ test("device transport rejects tampered signed signaling independently of curren
  raw.body.sdp+="tamper";await assert.rejects(p.answer(JSON.stringify(raw)),/signature/);
  assert.equal(p.pc.remoteCalls,0);assert.ok(p.closed);
 });
+
+const monitorWait=ms=>new Promise(r=>setTimeout(r,ms));
+async function monitorUntil(fn){const end=performance.now()+3000;while(!fn()){if(performance.now()>=end)throw Error("Monitor test timeout");await monitorWait(10)}}
+const fastMonitor={intervalMs:250,timeoutMs:1000};
+test("live device monitor validates bounds before peer allocation and is opt-in",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ let allocated=0;
+ for(const monitor of [true,[],{intervalMs:249},{intervalMs:5001},{timeoutMs:99},{timeoutMs:5001},{extra:true}]){
+  await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.device.peerId,deviceTransportOptions(f,{monitor,transport:{pcFactory:()=>{allocated++;return new DeviceTransportPC()}}})),/Invalid live authorization/);
+ }
+ assert.equal(allocated,0);
+ let allowed=true;const p=await deviceTransport(t,f,{allow:()=>allowed});allowed=false;
+ await monitorWait(350);assert.equal(p.closed,false);await assert.rejects(p.recheckDeviceAuthorization(),/consent/);
+});
+test("live device monitor closes idle peer on observed withdrawal",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const p=await deviceTransport(t,f,{monitor:fastMonitor});
+ await f.ledger.observeWithdrawal(await f.withdraw(2),f.options);
+ await monitorUntil(()=>p.closed);assert.equal(p.pc.connectionState,"closed");assert.match(p.closeReason,/authorization denied/);
+});
+test("live device monitor closes idle peer on consent loss, expiry or storage closure",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ let allowed=true;const p=await deviceTransport(t,f,{monitor:fastMonitor,allow:()=>allowed});
+ allowed=false;await monitorUntil(()=>p.closed);
+ const q=await deviceTransport(t,f,{monitor:fastMonitor});f.advance(DEVICE_LIMITS.certificateMs);
+ await monitorUntil(()=>q.closed);
+ f.advance(1);const fresh=await f.issue(f.device,{seq:2});await f.ledger.observeAuthorization(fresh,f.options);
+ const z=await deviceTransport(t,f,{monitor:fastMonitor,certificate:fresh});f.ledger.close();
+ await monitorUntil(()=>z.closed);
+});
+test("live device monitor never overlaps periodic checks and clears timers on close",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const original=f.ledger.assertCurrent.bind(f.ledger);
+ let calls=0,release;
+ f.ledger.assertCurrent=(...args)=>{calls++;if(calls===1)return original(...args);return new Promise(r=>{release=()=>r(original(...args))})};
+ const p=await deviceTransport(t,f,{monitor:fastMonitor});
+ await monitorUntil(()=>calls===2);await monitorWait(300);assert.equal(calls,2);assert.equal(p.closed,false);
+ p.close("manual monitor stop");release();await monitorWait(350);
+ assert.equal(calls,2);assert.equal(p.closeReason,"manual monitor stop");
+});
+test("live device monitor times out stalled periodic check and ignores late success",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const original=f.ledger.assertCurrent.bind(f.ledger);const valid=await original(f.certificate,f.options);
+ let calls=0,release;
+ f.ledger.assertCurrent=(...args)=>{calls++;return calls===1?original(...args):new Promise(r=>{release=r})};
+ const p=await deviceTransport(t,f,{monitor:{intervalMs:250,timeoutMs:100}});
+ await monitorUntil(()=>p.closed);assert.equal(calls,2);assert.equal(p.closeReason,"Device authorization monitor timeout");
+ release(valid);await monitorWait(350);assert.equal(calls,2);assert.equal(p.closed,true);assert.equal(p.closeReason,"Device authorization monitor timeout");
+});
+test("live monitor initial deadline prevents allocation even after late success",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const valid=await f.ledger.assertCurrent(f.certificate,f.options);let release,allocated=0;
+ f.ledger.assertCurrent=()=>new Promise(r=>{release=r});
+ await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.device.peerId,deviceTransportOptions(f,{monitor:{intervalMs:250,timeoutMs:100},transport:{pcFactory:()=>{allocated++;return new DeviceTransportPC()}}})),/authorization timeout/);
+ release(valid);await monitorWait(20);assert.equal(allocated,0);
+});
+test("successful periodic checks continue until explicit close",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const original=f.ledger.assertCurrent.bind(f.ledger);let calls=0;
+ f.ledger.assertCurrent=(...args)=>{calls++;return original(...args)};
+ const p=await deviceTransport(t,f,{monitor:fastMonitor});
+ await monitorUntil(()=>calls>=3);assert.equal(p.closed,false);
+ p.close();const count=calls;await monitorWait(350);assert.equal(calls,count);
+});

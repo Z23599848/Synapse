@@ -188,6 +188,29 @@ try{
   await evaluate(V3.sessionId,"lab.transportLedger.close();true");
   await evaluate(D.sessionId,"lab.remotePeer.close();true");
   console.log(JSON.stringify({case:"P1-09e.1-device-authorized-transport",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,actualVerifierPin:true,wrongDeviceDenied:true,authorizedPing:true,observedWithdrawalBlocksNextPing:true,closedOnDenial:true,reconnectDenied:true,globalRevocation:false,perFrameEnforcement:false}));
+  // P1-09e.2: reauthorize with higher sequence, then withdraw while the real link is idle.
+  const monitorCert=await issue(device,5);
+  await evaluate(V3.sessionId,`(async()=>{lab.transportLedger=await lab.openPersistentDeviceLedger({rootPeerId:lab.transportOpts.rootPeerId,verifierPeerId:lab.identity.peerId,provision:false,allow:lab.allow});lab.transportOpts={...lab.transportOpts,certificate:${JSON.stringify(monitorCert)},ledger:lab.transportLedger,monitor:{intervalMs:500,timeoutMs:2000}};await lab.transportLedger.observeAuthorization(lab.transportOpts.certificate,{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow});lab.monitoredPeer=await lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(device.peerId)},lab.transportOpts);return true})()`);
+  await evaluate(D.sessionId,`(async()=>{const {PeerLab}=await import('/src/transport/session.mjs');lab.monitorRemote=new PeerLab(lab.identity,${JSON.stringify(liveVerifier)});return true})()`);
+  const monitorOffer=await evaluate(V3.sessionId,"lab.monitoredPeer.offer()");
+  const monitorAnswer=await evaluate(D.sessionId,`lab.monitorRemote.answer(${JSON.stringify(monitorOffer)})`);
+  await evaluate(V3.sessionId,`lab.monitoredPeer.accept(${JSON.stringify(monitorAnswer)}).then(()=>true)`);
+  await until(()=>evaluate(V3.sessionId,"lab.monitoredPeer.state==='ready'"),"monitored transport ready");
+  await until(()=>evaluate(D.sessionId,"lab.monitorRemote.state==='ready'"),"monitored remote ready");
+  await pause(1100);
+  assert.equal(await evaluate(V3.sessionId,"lab.monitoredPeer.state"),"ready");
+  const idleWithdrawal=await evaluate(R.sessionId,`lab.issueDeviceWithdrawal(lab.identity,{devicePeerId:${JSON.stringify(device.peerId)},scope:"device-auth",seq:6,allow:lab.allow,clock:()=>lab.time})`);
+  const visibility=await evaluate(V3.sessionId,"document.visibilityState");
+  await evaluate(V3.sessionId,`lab.transportLedger.observeWithdrawal(${JSON.stringify(idleWithdrawal)},{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow}).then(()=>{lab.withdrawalObservedAt=performance.now();return true})`);
+  const idleStart=performance.now();
+  await until(()=>evaluate(V3.sessionId,"lab.monitoredPeer.closed"),"idle monitor closed");
+  const localObservedMs=Math.round(performance.now()-idleStart);
+  assert.match(await evaluate(V3.sessionId,"lab.monitoredPeer.closeReason"),/Device transport authorization denied/);
+  await until(()=>evaluate(D.sessionId,"lab.monitorRemote.closed||lab.monitorRemote.channel?.readyState==='closed'"),"idle remote channel terminated");
+  const remoteObservedMs=Math.round(performance.now()-idleStart);
+  await evaluate(V3.sessionId,"lab.transportLedger.close();true");
+  await evaluate(D.sessionId,"lab.monitorRemote.close();true");
+  console.log(JSON.stringify({case:"P1-09e.2-live-device-authorization",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,intervalMs:500,timeoutMs:2000,visibility,healthyIdleLink:true,withdrawalObserved:true,localClosedWithoutApiCall:true,remoteTerminated:true,localObservedMs,remoteObservedMs,globalRevocation:false,perFrameEnforcement:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
