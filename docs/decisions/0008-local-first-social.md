@@ -12,3 +12,6 @@ Replication: independently authorized consenting holder, opaque bounded objects,
 Abuse: local block/mute and policy checks before accepting or disclosing metadata, bounded request rates and storage, no automatic reporting of decrypted messages. Any report export requires explicit user selection and destination consent. No content moderation service selected.
 ## Acceptance and open decisions
 P2-01a exact encoding and bounds; P2-03 encryption suite/key agreement/security review; P2-05 replication authorization/expiry/quota; P2-06 privacy/moderation policy. Unknown production limits, threat model and legal obligations must remain explicit. No runtime implementation, requirement closure, P1 gate waiver or production approval in this ADR.
+
+## Candidate profile encoding
+See ../protocols/P2-PROFILE-V1.md for exact proposed fields, canonical serialization, signature domain and local history semantics. Review internationalization, local removal retention and admission separately. Two synthetic reference signatures independently checked; no product implementation verified.

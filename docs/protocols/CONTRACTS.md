@@ -74,3 +74,5 @@ P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 ident
 
 ## P2 research preparation — 2026-11-29
 P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.
+
+P2-01a research: proposed precise signed profile v1 encoding in P2-PROFILE-V1.md; synthetic reference vectors verified separately, no runtime changes or CI/acceptance claim.

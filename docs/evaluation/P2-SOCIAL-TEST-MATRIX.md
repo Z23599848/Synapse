@@ -17,3 +17,6 @@ Traceability: STO-001 #9, STO-002 #10, SOC-001 #11, SOC-002 #12, SEC-001 #19, EV
 | S13 | Device loss / root loss | Distinguish identity replacement from message recovery; no silent identity restoration |
 | S14 | Physical heterogeneous devices and WAN | Actual environment recorded; no one-host substitution for required physical evidence |
 Use Node WebCrypto/unit fixtures and real Chromium IndexedDB/WebRTC after interface review. Measure payload wire bytes, commit time, RTT, retries and storage footprint; do not log plaintext, keys, SDP, real user data or tokens. Retain failures and exact commit/environment. No test executed by this design document; no pass counts or accepted performance thresholds.
+
+## Reference vectors (partial research evidence only)
+Two synthetic ECDSA P-256 profile fixtures generated/verified with Node 22.16.0 WebCrypto and independently verified with Python cryptography 46.0.4. Both digests and root fingerprints matched. This checks fixture construction, not S01–S14 or a repository implementation. Exact proposed negative cases in ../protocols/P2-PROFILE-V1.md. CI remains unavailable.
