@@ -254,6 +254,46 @@ try{
   await evaluate(V3.sessionId,"lab.transportLedger.close();true");
   await evaluate(D.sessionId,"lab.outRemote.close();true");
   console.log(JSON.stringify({case:"P1-09e.3b-outbound-device-authorization",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,monitorDisabled:true,inboundGateDisabled:true,authorizedDirectPing:true,withdrawalBeforeOutgoingFrame:true,deniedPingNotDelivered:true,closedOnDenial:true,authorizedPingRttMs:outPing,globalRevocation:false}));
+  // P1-09e.4: paired local-gate configurations, same keys/ledger, reversed order.
+  // Direct protocol ping isolates frame gates from wrapper operation checks.
+  const benchCert=await issue(device,11);
+  await evaluate(V3.sessionId,`(async()=>{lab.transportLedger=await lab.openPersistentDeviceLedger({rootPeerId:lab.transportOpts.rootPeerId,verifierPeerId:lab.identity.peerId,provision:false,allow:lab.allow});lab.transportOpts={...lab.transportOpts,certificate:${JSON.stringify(benchCert)},ledger:lab.transportLedger,monitor:null,inbound:null,outbound:null};await lab.transportLedger.observeAuthorization(lab.transportOpts.certificate,{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow});lab.bench=await import('/src/transport/benchmark.mjs');const original=lab.transportLedger.assertCurrent.bind(lab.transportLedger);lab.benchChecks=[];lab.transportLedger.assertCurrent=async(...args)=>{const start=performance.now();try{return await original(...args)}finally{lab.benchChecks.push(performance.now()-start)}};return true})()`);
+  await evaluate(D.sessionId,"import('/src/transport/benchmark.mjs').then(m=>{lab.bench=m;return true})");
+  const modes=[{mode:"boundary",inbound:null,outbound:null,checks:0},{mode:"inbound",inbound:{timeoutMs:1000},outbound:null,checks:1},{mode:"outbound",inbound:null,outbound:{timeoutMs:1000},checks:1},{mode:"both",inbound:{timeoutMs:1000},outbound:{timeoutMs:1000},checks:2}];
+  const benchResults=[];
+  for(let repeat=0;repeat<2;repeat++){
+    for(const mode of repeat===0?modes:[...modes].reverse()){
+      await evaluate(V3.sessionId,`(async()=>{lab.benchPeer=await lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(device.peerId)},{...lab.transportOpts,inbound:${JSON.stringify(mode.inbound)},outbound:${JSON.stringify(mode.outbound)}});return true})()`);
+      await evaluate(D.sessionId,`(async()=>{const {PeerLab}=await import('/src/transport/session.mjs');lab.benchPeer=new PeerLab(lab.identity,${JSON.stringify(liveVerifier)});return true})()`);
+      try{
+        const offer=await evaluate(V3.sessionId,"lab.benchPeer.offer()");
+        const answer=await evaluate(D.sessionId,`lab.benchPeer.answer(${JSON.stringify(offer)})`);
+        await evaluate(V3.sessionId,`lab.benchPeer.accept(${JSON.stringify(answer)}).then(()=>true)`);
+        await until(()=>evaluate(V3.sessionId,"lab.benchPeer.state==='ready'"),"benchmark verifier ready");
+        await until(()=>evaluate(D.sessionId,"lab.benchPeer.state==='ready'"),"benchmark remote ready");
+        const measured={};
+        const directions=repeat===0?[["local",V3],["remote",D]]:[["remote",D],["local",V3]];
+        for(const [direction,t] of directions){
+          await evaluate(t.sessionId,"lab.bench.measure({ping:()=>lab.benchPeer.protocol.ping(),max:5})");
+          await evaluate(V3.sessionId,"lab.benchChecks.length=0;true");
+          const run=await evaluate(t.sessionId,"(async()=>{const start=performance.now();const result=await lab.bench.measure({ping:()=>lab.benchPeer.protocol.ping(),max:20});return {...result,elapsedMs:performance.now()-start}})()");
+          const checks=await evaluate(V3.sessionId,"lab.benchChecks.slice()");
+          assert.equal(run.samples.length,20);assert.equal(run.stopped,false);
+          assert.equal(checks.length,20*mode.checks);
+          assert.ok(checks.every(n=>Number.isFinite(n)&&n>=0));
+          assert.ok(Number.isFinite(run.elapsedMs)&&run.elapsedMs>=0);
+          measured[direction]={...run,checkCount:checks.length,checkElapsedMs:checks};
+        }
+        benchResults.push({repeat:repeat+1,mode:mode.mode,...measured});
+      }finally{
+        await evaluate(V3.sessionId,"lab.benchPeer.close();true");
+        await evaluate(D.sessionId,"lab.benchPeer.close();true");
+      }
+    }
+  }
+  assert.equal(benchResults.length,8);
+  await evaluate(V3.sessionId,"lab.transportLedger.close();true");
+  console.log(JSON.stringify({case:"P1-09e.4-authorization-overhead",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,oneSidedGates:true,monitorDisabled:true,wrapperPingBypassed:true,warmupPerDirection:5,measuredPerDirection:20,repeats:2,orderReversed:true,verifierVisibility:await evaluate(V3.sessionId,"document.visibilityState"),remoteVisibility:await evaluate(D.sessionId,"document.visibilityState"),results:benchResults,cpuEnergyMeasured:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
