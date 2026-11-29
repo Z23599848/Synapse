@@ -294,6 +294,27 @@ try{
   assert.equal(benchResults.length,8);
   await evaluate(V3.sessionId,"lab.transportLedger.close();true");
   console.log(JSON.stringify({case:"P1-09e.4-authorization-overhead",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,oneSidedGates:true,monitorDisabled:true,wrapperPingBypassed:true,warmupPerDirection:5,measuredPerDirection:20,repeats:2,orderReversed:true,verifierVisibility:await evaluate(V3.sessionId,"document.visibilityState"),remoteVisibility:await evaluate(D.sessionId,"document.visibilityState"),results:benchResults,cpuEnergyMeasured:false}));
+  // P1-09f: persistent signed name records in two same-origin tabs, then reopen both.
+  const durableOpts={networkId:nameNetwork,verifierPeerId:liveVerifier};
+  const openNames=(t,provision)=>evaluate(t.sessionId,`(async()=>{const n=await import('/src/identity/names.mjs');globalThis.durableNames=await n.openPersistentNameTable({...${JSON.stringify(durableOpts)},provision:${provision},allow:()=>true,clock:()=>${now}});return true})()`);
+  // Explicit scope uses the verifier pin, not a claim that the new tab owns its private key.
+  const V4=await tab(url,contexts[2].browserContextId);
+  await openNames(V3,true);await openNames(V4,false);
+  const seeDurable=(t,w,owner)=>evaluate(t.sessionId,`durableNames.observe(${JSON.stringify(w)},{rootPeerId:${JSON.stringify(owner.peerId)}})`);
+  const resolveDurable=(t,name)=>evaluate(t.sessionId,`durableNames.resolve(${JSON.stringify(name)})`);
+  await Promise.all([seeDurable(V3,nameA,root),seeDurable(V4,nameB,replacement)]);
+  assert.deepEqual(await resolveDurable(V4,"shared"),{status:"ambiguous",roots:[root.peerId,replacement.peerId].sort()});
+  await Promise.all([seeDurable(V3,renamed,root),seeDurable(V4,released,replacement)]);
+  assert.deepEqual(await resolveDurable(V3,"shared"),{status:"not-found",roots:[]});
+  await Promise.all([V3,V4].map(t=>evaluate(t.sessionId,"durableNames.close();true")));
+  await Promise.all([V3,V4].map(t=>cmd("Target.closeTarget",{targetId:t.targetId})));
+  const V5=await tab(url,contexts[2].browserContextId);await openNames(V5,false);
+  assert.deepEqual(await resolveDurable(V5,"genesis"),{status:"single-candidate",roots:[root.peerId]});
+  assert.equal((await resolveDurable(V5,"shared")).status,"not-found");
+  for(const [wire,owner] of [[nameA,root],[nameB,replacement]])await assert.rejects(seeDurable(V5,wire,owner),/Stale name sequence/);
+  await assert.rejects(openNames(N,false),/not provisioned|missing name history/i);
+  await evaluate(V5.sessionId,"durableNames.close();true");
+  console.log(JSON.stringify({case:"P1-09f-persistent-name-history",browser:info.Browser,physicalHosts:1,realIndexedDB:true,sameOriginTabs:2,concurrentDistinctRoots:true,collisionAmbiguous:true,renameAndWithdrawalPersisted:true,closedBothTabsAndReopened:true,staleReplayRejected:true,independentContextDenied:true,verifierScopePinOnly:true,globalUniqueness:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
