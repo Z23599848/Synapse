@@ -135,6 +135,12 @@ export class PersistentNameTable{
    if(outcome.retry)continue;
    permitted();const at=read();
    if(incoming){live(incoming.body,at);return incoming}
+   if(typeof operation==="object"&&operation!==null){
+    const i=outcome.records.findIndex(({body:b})=>b.root===operation.root);
+    if(i<0)return null;
+    const b=outcome.records[i].body;
+    return b.name===""||b.expires>at?snapshot.rows[i][1]:null;
+   }
    const roots=outcome.records.filter(({body:b})=>b.name===operation&&b.expires>at).map(({body:b})=>b.root).sort();
    return Object.freeze({status:roots.length===0?"not-found":roots.length===1?"single-candidate":"ambiguous",roots:Object.freeze(roots)});
   }
@@ -142,6 +148,7 @@ export class PersistentNameTable{
  }
  observe(w,{rootPeerId,allow=()=>true}={}){check(typeof w==="string","Invalid name wire");return this.#apply(null,w,rootPeerId,allow)}
  resolve(name){alias(name);return this.#apply(name)}
+ currentWire(rootPeerId,{allow=()=>true}={}){pin(rootPeerId);return this.#apply({root:rootPeerId},undefined,undefined,allow)}
  close(){this.#closed=true;this.#db.close()}
 }
 export async function openPersistentNameTable({networkId,verifierPeerId,provision=false,factory=globalThis.indexedDB,allow=()=>false,clock=Date.now}={}){
