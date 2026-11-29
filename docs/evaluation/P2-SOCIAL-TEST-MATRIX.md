@@ -1,0 +1,19 @@
+# P2 social acceptance matrix (proposed; not executed)
+Traceability: STO-001 #9, STO-002 #10, SOC-001 #11, SOC-002 #12, SEC-001 #19, EVAL-001 #21.
+| Case | Scenario | Required observation |
+|---|---|---|
+| S01 | Valid signed profile from pinned root | Same canonical public fields after signature verification |
+| S02 | Wrong root/network, modified fields, expired, stale and conflicting sequence | Reject, no state change |
+| S03 | Two same-origin tabs, concurrent updates and reload | Atomic high-water, no stale resurrection |
+| S04 | Full/corrupt/missing store, removal and reopen | Explicit quota/storage failure, no silent overwrite; local deletion observed |
+| S05 | Actual authenticated two-party profile exchange | Consent on both sides, no name-based trust; denied metadata not stored |
+| S06 | Encryption key agreement vectors and transcript substitution | Known-answer interoperability, substitution rejected |
+| S07 | Intended recipient vs unrelated key, ciphertext/header tamper | Only intended recipient decrypts; invalid data not persisted/acked |
+| S08 | Duplicate delivery, same ID/different data, lost ack, restart | Idempotent durable acceptance; conflicting replay denied; bounded retry |
+| S09 | Receiver offline, then returns | Explicit pending/expiry state, no false delivery receipt |
+| S10 | Consent-bound ciphertext replica and retrieval | Holder stores only ciphertext, authorized recipient verifies recovered object |
+| S11 | Corrupt, expired, unauthorized or lost replica | Explicit failure, no plaintext disclosure, bounded retained storage |
+| S12 | Block/abuse and report review | Blocked traffic denied per policy, rate/size caps, no unconsented export |
+| S13 | Device loss / root loss | Distinguish identity replacement from message recovery; no silent identity restoration |
+| S14 | Physical heterogeneous devices and WAN | Actual environment recorded; no one-host substitution for required physical evidence |
+Use Node WebCrypto/unit fixtures and real Chromium IndexedDB/WebRTC after interface review. Measure payload wire bytes, commit time, RTT, retries and storage footprint; do not log plaintext, keys, SDP, real user data or tokens. Retain failures and exact commit/environment. No test executed by this design document; no pass counts or accepted performance thresholds.

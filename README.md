@@ -37,3 +37,6 @@ P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity
 
 ## Pinned name lookup checkpoint — 2026-11-29
 P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 identity (46289039434), 222/222 integration (46289039252), all six workflows and actual Chromium lookup cases 46289039278 / 46289039270; merged #52 (3c6fc2f) under owner authorization. No recursive forwarding, global alias lookup, globally current resolution, delivery guarantees, root-loss recovery, physical C2–C7 or independent/production acceptance. Known root pin is required; unavailable does not prove absence.
+
+## P2 research preparation — 2026-11-29
+P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.
