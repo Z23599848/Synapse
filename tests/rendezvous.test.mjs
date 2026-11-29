@@ -59,16 +59,11 @@ test("all unavailable routes fail explicitly",async()=>{
 });
 
 test("managed TLS mailbox enforces issued role expiry and irreversible revocation",async t=>{
- const {mkdtemp,readFile,rm}=await import("node:fs/promises");
- const {tmpdir}=await import("node:os");const {join}=await import("node:path");
- const {execFileSync}=await import("node:child_process");const {request}=await import("node:https");
+ const {request}=await import("node:https");
  const {createIdentity,digest}=await import("../src/identity/identity.mjs");
  const {signRoute}=await import("../src/discovery/routes.mjs");
  const {createCapabilityRequest,issueCapability,capabilityReplay}=await import("../src/discovery/capabilities.mjs");
- const dir=await mkdtemp(join(tmpdir(),"synapse-lease-"));t.after(()=>rm(dir,{recursive:true,force:true}));
- const key=join(dir,"key.pem"),cert=join(dir,"cert.pem");
- execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",cert,"-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1"],{stdio:"ignore"});
- const tls={key:await readFile(key),cert:await readFile(cert)};
+ const {TLS_TEST_FIXTURE:tls}=await import("./support/tls-fixture.mjs");
  let now=Date.now(),consent=true;const clock=()=>now;
  const [a,b,p]=await Promise.all([createIdentity(),createIdentity(),createIdentity()]);
  const networkId=await digest(new TextEncoder().encode("synthetic lease"));
