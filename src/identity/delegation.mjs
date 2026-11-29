@@ -181,6 +181,40 @@ export class PersistentDeviceLedger{
   this.assertScope(this.#root,this.#verifier);consent(allow);live(read());
   return Object.freeze({body:b,hash:rec.hash,withdrawn});
  }
+ // P1-09h.1: apply a locally atomic replacement using two independently
+ // root-signed records. This is not a new signed rotation format or global revocation.
+ async observeReplacement(withdrawalWire,certificateWire,{rootPeerId,verifierPeerId,oldDevicePeerId,replacementPeerId,scope:requestedScope,clock=Date.now,allow=()=>false}={}){
+  this.assertScope(rootPeerId,verifierPeerId);consent(allow);scope(requestedScope);
+  pin(oldDevicePeerId);pin(replacementPeerId);
+  check(oldDevicePeerId!==replacementPeerId&&oldDevicePeerId!==rootPeerId&&replacementPeerId!==rootPeerId&&replacementPeerId!==verifierPeerId,"Invalid replacement device pins");
+  const read=reader(clock);
+  const withdrawn=await verifyWithdrawal(withdrawalWire,rootPeerId,requestedScope,read,allow);
+  const replacement=await verifyCert(certificateWire,rootPeerId,requestedScope,read,allow);
+  check(withdrawn.body.device===oldDevicePeerId&&replacement.body.device===replacementPeerId,"Replacement device pin mismatch");
+  await ledgerTransaction(this.#db,this.#key,raw=>{
+   this.assertScope(rootPeerId,verifierPeerId);consent(allow);
+   const state=ledgerState(raw),at=read();check(at>=state.high,"Device ledger clock rollback");
+   withdrawalTime(withdrawn.body,at);lifetime(replacement.body,at,DEVICE_LIMITS.certificateMs);
+   const rows=state.rows.slice();
+   const i=rows.findIndex(row=>row[0]===oldDevicePeerId&&row[1]===requestedScope);
+   const j=rows.findIndex(row=>row[0]===replacementPeerId&&row[1]===requestedScope);
+   const old=rows[i],next=rows[j];
+   check(old,"Old device not observed");
+   // Exact replay is idempotent only when both intended states are already present.
+   if(old[4]){
+    check(old[2]===withdrawn.body.seq&&old[3]===withdrawn.hash&&next&&!next[4]&&next[2]===replacement.body.seq&&next[3]===replacement.hash,"Replacement conflicts with current ledger state");
+   }else{
+    check(withdrawn.body.seq>old[2],"Replacement withdrawal sequence must advance");
+    check(!next,"Replacement device already observed in scope");
+    check(rows.length<DEVICE_LEDGER_LIMITS.rows,"Device ledger full");
+    rows[i]=[oldDevicePeerId,requestedScope,withdrawn.body.seq,withdrawn.hash,true];
+    rows.push([replacementPeerId,requestedScope,replacement.body.seq,replacement.hash,false]);
+   }
+   return {v:1,high:at,rows};
+  });
+  this.assertScope(rootPeerId,verifierPeerId);consent(allow);withdrawalTime(withdrawn.body,read());lifetime(replacement.body,read(),DEVICE_LIMITS.certificateMs);
+  return Object.freeze({root:rootPeerId,verifier:verifierPeerId,scope:requestedScope,oldDevice:oldDevicePeerId,replacementDevice:replacementPeerId,withdrawalSeq:withdrawn.body.seq,authorizationSeq:replacement.body.seq,certificateHash:replacement.hash});
+ }
  observeAuthorization(w,options){return this.#apply(w,options)}
  observeWithdrawal(w,options){return this.#apply(w,options,true)}
  assertCurrent(w,options){return this.#apply(w,options,false,true)}

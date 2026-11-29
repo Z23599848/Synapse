@@ -617,3 +617,81 @@ test("persistent name operation consent is checked before commit",async t=>{
  assert.equal((await f.table.resolve("genesis")).status,"not-found");
  f.table.assertScope(nameNetwork,c.peerId);assert.throws(()=>f.table.assertScope(nameNetwork,b.peerId),/scope mismatch/);
 });
+
+async function replacementFixture(t){
+ const f=await ledgerFixture(t),withdrawal=await f.withdraw(2),replacementCert=await f.issue(f.replacement);
+ const config={...f.options,oldDevicePeerId:f.device.peerId,replacementPeerId:f.replacement.peerId};
+ const replace=(w=withdrawal,c=replacementCert,opts=config,ledger=f.ledger)=>ledger.observeReplacement(w,c,opts);
+ return {...f,withdrawal,replacementCert,replace,replaceOptions:config};
+}
+test("atomic replacement records withdrawal and new authorization together, then proves new device",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const pending=await prepareDeviceVerifier(f.certificate,{...f.options,ledger:f.ledger});
+ const proof=await proveDeviceAuthorization(f.device,f.certificate,pending.challenge,f.options);
+ const before=f.state.writes,result=await f.replace();
+ assert.equal(f.state.writes,before+1);assert.equal(result.root,f.root.peerId);assert.equal(result.replacementDevice,f.replacement.peerId);
+ await assert.rejects(pending.verify(proof),/Stale/);
+ await assert.rejects(f.ledger.assertCurrent(f.certificate,f.options),/Stale/);
+ const v=await prepareDeviceVerifier(f.replacementCert,{...f.options,ledger:f.ledger});
+ await assert.rejects(proveDeviceAuthorization(f.device,f.replacementCert,v.challenge,f.options),/Wrong device/);
+ assert.equal((await v.verify(await proveDeviceAuthorization(f.replacement,f.replacementCert,v.challenge,f.options))).device,f.replacement.peerId);
+ assert.deepEqual(await f.replace(),result);
+ f.ledger.close();const reopened=await f.open(false);t.after(()=>reopened.close());
+ await assert.rejects(reopened.observeAuthorization(f.certificate,f.options),/Stale/);
+ assert.equal((await reopened.assertCurrent(f.replacementCert,f.options)).body.device,f.replacement.peerId);
+});
+test("atomic replacement rejects missing old state and independently pinned scope/device mismatches",async t=>{
+ const f=await replacementFixture(t);
+ await assert.rejects(f.replace(),/Old device not observed/);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const before=f.state.writes;
+ for(const opts of [{...f.replaceOptions,rootPeerId:f.replacement.peerId},{...f.replaceOptions,verifierPeerId:f.device.peerId},{...f.replaceOptions,replacementPeerId:f.device.peerId},{...f.replaceOptions,oldDevicePeerId:f.verifier.peerId},{...f.replaceOptions,scope:"profile-sign"}])
+  await assert.rejects(f.replace(f.withdrawal,f.replacementCert,opts));
+ assert.equal(f.state.writes,before);await f.ledger.assertCurrent(f.certificate,f.options);
+});
+test("atomic replacement rejects tampered or expired certificate without withdrawing old device",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const bad=JSON.parse(f.replacementCert);bad.body.seq=9;
+ const short=await f.issue(f.replacement,{ttlMs:1});
+ f.advance(1);const before=f.state.writes;
+ await assert.rejects(f.replace(f.withdrawal,JSON.stringify(bad)),/signature/);
+ await assert.rejects(f.replace(f.withdrawal,short),/lifetime/);
+ assert.equal(f.state.writes,before);await f.ledger.assertCurrent(f.certificate,f.options);
+ await assert.rejects(f.ledger.assertCurrent(f.replacementCert,f.options),/not current/);
+});
+test("atomic replacement rejects nonadvancing withdrawal and prior replacement history",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const stale=await f.withdraw(1);let before=f.state.writes;
+ await assert.rejects(f.replace(stale),/must advance/);assert.equal(f.state.writes,before);
+ await f.ledger.observeAuthorization(f.replacementCert,f.options);before=f.state.writes;
+ await assert.rejects(f.replace(),/already observed/);assert.equal(f.state.writes,before);
+ await f.ledger.assertCurrent(f.certificate,f.options);
+});
+test("atomic replacement preserves newer withdrawal and refuses partial replay",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);await f.replace();
+ const later=await f.withdraw(2,{devicePeerId:f.replacement.peerId});
+ await f.ledger.observeWithdrawal(later,f.options);const before=f.state.writes;
+ await assert.rejects(f.replace(),/conflicts/);assert.equal(f.state.writes,before);
+ await assert.rejects(f.ledger.assertCurrent(f.replacementCert,f.options),/Stale/);
+});
+test("atomic replacement concurrent stale update cannot resurrect old device",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const other=await f.open(false);t.after(()=>other.close());
+ await Promise.all([f.replace(),other.observeAuthorization(f.certificate,f.options).catch(e=>assert.match(e.message,/Stale/))]);
+ await assert.rejects(other.assertCurrent(f.certificate,f.options),/Stale/);
+ assert.equal((await other.assertCurrent(f.replacementCert,f.options)).body.device,f.replacement.peerId);
+});
+test("atomic replacement fails closed on consent loss before transaction",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ let calls=0;const before=f.state.writes;
+ await assert.rejects(f.replace(f.withdrawal,f.replacementCert,{...f.replaceOptions,allow:()=>++calls<4}),/consent/);
+ assert.equal(f.state.writes,before);await f.ledger.assertCurrent(f.certificate,f.options);
+});
+test("atomic replacement at ledger capacity does not partially withdraw old device",async t=>{
+ const f=await replacementFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ for(let i=1;i<DEVICE_LEDGER_LIMITS.rows;i++){
+  const extra=await createIdentity();await f.ledger.observeAuthorization(await f.issue(extra),f.options);
+ }
+ const before=f.state.writes;await assert.rejects(f.replace(),/full/);assert.equal(f.state.writes,before);
+ await f.ledger.assertCurrent(f.certificate,f.options);
+ await assert.rejects(f.ledger.assertCurrent(f.replacementCert,f.options),/not current/);
+});
