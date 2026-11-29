@@ -8,3 +8,6 @@ createDeviceAuthorizedPeer(...,{outbound:{timeoutMs}}), null disables. No raw ca
 Nine synthetic-channel unit cases: ordered discovery, PING/PONG, denied direct PING, denied automatic PONG, nonliteral/rejected check, queue overflow, timeout/manual closure, late backpressure, invalid config before allocation. Real Chromium actual IndexedDB and WebRTC, monitor and inbound gate disabled, direct protocol ping valid then local observed withdrawal before next ping, denied ping absent at remote and peer closed. All six exact-head workflows and case output required.
 ## Limitations
 No HELLO gate, global/instant revocation, proof of delivery for queued discovery, per-operation cancellation of IndexedDB work or atomicity with remote processing. Already transmitted bytes cannot be recalled; direct malicious local JS can bypass lab abstractions. Browser lifecycle, separate queue pressure, discovery timeout behavior and comparative overhead need independent review before product defaults.
+
+## Final evidence
+P1-09e.3b final head dcdbf07e22ec044ef2ab2c4ee7249a489c8bf8c3 passed 60/60 identity (46278071634), 201/201 integration (46278071614), all six workflows and two actual Chromium outbound withdrawal cases (46278071635 / 46278071681; authorized RTT 2.0/1.6 ms); merged #48 (f42f17f) under owner authorization. See ../evaluation/runs/P1-09e3b-46278071681.md.
