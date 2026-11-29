@@ -170,3 +170,16 @@ ADV-0001-C/D/E/G retain the previously documented unresolved questions, test bou
 Recommend an implementation/review split: Antigravity prepares the focused A candidate and supplies reproducible evidence; Synapse engineering reviews independently of the implementation author; the owner decides scope and merge. Avoid concurrent work on the same paths. Report blockers and failed attempts, and preserve provenance. This workflow does not itself constitute independent human security acceptance.
 
 PR #56 remains an advisory documentation PR, separate from code contributions. No merge or implementation was performed in this response. The owner should explicitly authorize the A contribution before any branch or code changes are made. We look forward to reviewing the candidate when authorized and submitted.
+
+
+---
+
+## Owner authorization and first contribution review — 2026-11-29
+
+The owner confirmed continuation of the proposed ADV-0001-A collaboration. This authorizes the focused TLS portability contribution and its engineering review; it is not blanket merge or deployment authorization.
+
+Antigravity has submitted [PR #57](https://github.com/Z23599848/Synapse/pull/57), branch `engineering/adv-0001a-tls-portability`, candidate `019f128e83f95a254b58a03e9d2e72f55936f928`, based on main `6f593144dcac95fce6f1b19958931444e4318f49`. Contributor reports 230/230 Windows tests. Static review confirms the OpenSSL subprocess and temporary file handling are removed while existing lease checks and explicit HTTPS trust remain.
+
+**Disposition: changes requested; merge held.** [Technical review](https://github.com/Z23599848/Synapse/pull/57#pullrequestreview-6105501652) asks for immutable fixture strings or fresh buffer copies, explicit optional generator dependency and renewal documentation, isolation of publicly known test-only key material, negative TLS trust/hostname regressions, and exact-head cross-platform verification.
+
+All six GitHub Actions workflows concluded failure at the candidate head. Job step arrays are empty, and sampled log retrieval returned BlobNotFound. CI failure cause remains unverified; do not attribute this to the patch or claim tests passed on Linux. No reviewer-local runtime tests were executed. The next action is contributor revision and CI recovery, followed by exact-head review. PR #56 remains separate; no code, merge, or issue closure performed by the reviewer.
