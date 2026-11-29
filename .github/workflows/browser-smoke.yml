@@ -19,3 +19,5 @@ jobs:
         run: node --version && google-chrome --version
       - name: Real Chromium WebRTC smoke test
         run: node tests/browser/webrtc-smoke.mjs
+      - name: Real Chromium delegation, withdrawal and scoped-name checks
+        run: node tests/browser/device-delegation-smoke.mjs
