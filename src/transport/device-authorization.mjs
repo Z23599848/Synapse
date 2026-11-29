@@ -1,11 +1,18 @@
 // P1-09e.1/.2 opt-in device authorization and bounded live-session monitor.
-import {PeerLab} from "./session.mjs";
+import {PeerLab,INBOUND_AUTH_LIMITS} from "./session.mjs";
 import {PersistentDeviceLedger} from "../identity/delegation.mjs";
 import {decode64} from "../identity/identity.mjs";
 const construction=Symbol("device-authorized peer");
 function check(ok,message){if(!ok)throw Error(message)}
 function pin(id){decode64(id,32);return id}
 export const LIVE_AUTH_LIMITS=Object.freeze({minIntervalMs:250,maxIntervalMs:5000,minTimeoutMs:100,maxTimeoutMs:5000,defaultIntervalMs:1000,defaultTimeoutMs:2000});
+function inboundDeviceConfig(value){
+ if(value===null)return null;
+ check(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).every(k=>k==="timeoutMs"),"Invalid inbound device authorization");
+ const timeoutMs=value.timeoutMs??INBOUND_AUTH_LIMITS.defaultTimeoutMs;
+ check(Number.isInteger(timeoutMs)&&timeoutMs>=INBOUND_AUTH_LIMITS.minTimeoutMs&&timeoutMs<=INBOUND_AUTH_LIMITS.maxTimeoutMs,"Invalid inbound device authorization timeout");
+ return Object.freeze({timeoutMs});
+}
 function monitorConfig(value){
  if(value===null)return null;
  check(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).every(k=>["intervalMs","timeoutMs"].includes(k)),"Invalid live authorization monitor");
@@ -24,9 +31,9 @@ async function initialCheck(authorize,monitor){
 }
 class DeviceAuthorizedPeerLab extends PeerLab{
  #authorize;#local;#remote;#monitor;#tick=null;#deadline=null;#generation=0;
- constructor(identity,peerId,options,authorize,monitor,secret){
+ constructor(identity,peerId,options,authorize,monitor,inbound,secret){
   check(secret===construction,"Use createDeviceAuthorizedPeer");
-  super(identity,peerId,options);this.#authorize=authorize;this.#local=identity.peerId;this.#remote=peerId;this.#monitor=monitor;
+  super(identity,peerId,{...options,inboundAuthorization:inbound?{...inbound,check:async()=>{await authorize();return true}}:null});this.#authorize=authorize;this.#local=identity.peerId;this.#remote=peerId;this.#monitor=monitor;
   this.#schedule();
  }
  #schedule(){
@@ -67,12 +74,13 @@ class DeviceAuthorizedPeerLab extends PeerLab{
  async ping(){await this.recheckDeviceAuthorization();const elapsed=await super.ping();await this.recheckDeviceAuthorization();return elapsed}
 }
 // monitor=null keeps existing boundary-only behavior. Configuration is local, never wire-supplied.
-export async function createDeviceAuthorizedPeer(identity,peerId,{rootPeerId,certificate,ledger,allow=()=>false,clock=Date.now,transport={},monitor=null}={}){
- const local=pin(identity.peerId),remote=pin(peerId),root=pin(rootPeerId),config=monitorConfig(monitor);
+export async function createDeviceAuthorizedPeer(identity,peerId,{rootPeerId,certificate,ledger,allow=()=>false,clock=Date.now,transport={},monitor=null,inbound=null}={}){
+ const local=pin(identity.peerId),remote=pin(peerId),root=pin(rootPeerId),config=monitorConfig(monitor),inboundConfig=inboundDeviceConfig(inbound);
  check(local!==remote,"Pin other device fingerprint");
  check(ledger instanceof PersistentDeviceLedger,"Persistent device ledger required");
  check(typeof certificate==="string"&&typeof allow==="function"&&typeof clock==="function","Invalid device transport authorization");
  check(transport&&typeof transport==="object"&&!Array.isArray(transport),"Invalid transport options");
+ check(!Object.hasOwn(transport,"inboundAuthorization"),"Use explicit inbound device authorization");
  const options={...transport};
  const authorize=async()=>{
   ledger.assertScope(root,local);
@@ -83,5 +91,5 @@ export async function createDeviceAuthorizedPeer(identity,peerId,{rootPeerId,cer
  };
  await initialCheck(authorize,config);
  check(identity.peerId===local,"Device transport pin changed");
- return new DeviceAuthorizedPeerLab(identity,remote,options,authorize,config,construction);
+ return new DeviceAuthorizedPeerLab(identity,remote,options,authorize,config,inboundConfig,construction);
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {LabChannel,parseFrame,LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
+import {LabChannel,parseFrame,LIMITS,INBOUND_AUTH_LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
 import {DiscoveryNode} from "../src/discovery/node.mjs";
 import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
 class Channel extends EventTarget{
@@ -10,7 +10,7 @@ class Channel extends EventTarget{
   open(){this.readyState="open";this.dispatchEvent(new Event("open"))}
 }
 const tick=()=>new Promise(r=>setTimeout(r,0));
-async function pair(t){const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();const x=new LabChannel(a,session),y=new LabChannel(b,session);t.after(()=>{x.close();y.close()});a.open();b.open();await tick();return {a,b,x,y,session}}
+async function pair(t,xopts={},yopts={}){const a=new Channel(),b=new Channel();a.other=b;b.other=a;const session=randomNonce();const x=new LabChannel(a,session,xopts),y=new LabChannel(b,session,yopts);t.after(()=>{x.close();y.close()});a.open();b.open();await tick();return {a,b,x,y,session}}
 test("HELLO then synthetic ping/pong",async t=>{const {x,y}=await pair(t);assert.ok(x.ready&&y.ready);assert.ok(await x.ping()>=0);assert.equal(x.samples.length,1)});
 test("out of sequence frame fails closed",async t=>{const {a,x,session}=await pair(t);a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"PING",session,seq:99,nonce:randomNonce()})}));assert.equal(x.closed,true)});
 test("wrong session, oversize and extra fields rejected",()=>{const session=randomNonce(),f={v:1,type:"HELLO",session,seq:1,nonce:randomNonce()};assert.throws(()=>parseFrame(JSON.stringify(f),randomNonce(),1));assert.throws(()=>parseFrame("x".repeat(LIMITS.frame+1),session,1));assert.throws(()=>parseFrame(JSON.stringify({...f,extra:1}),session,1))});
@@ -173,4 +173,57 @@ test("reserved rate class isolates independently pinned peers and preserves admi
  await assert.rejects(n.receive(c.peerId,frame()),/admission/);assert.ok(u.protocol.closed);
  assert.equal(n.rateStats().denied,2);
  await n.receive(b.peerId,frame());assert.equal(n.resourceStats().frames,3);
+});
+
+async function gateUntil(fn){const end=performance.now()+2000;while(!fn()){if(performance.now()>end)throw Error("Inbound gate test timeout");await new Promise(r=>setTimeout(r,5))}}
+const gateDelay=ms=>new Promise(r=>setTimeout(r,ms));
+test("inbound gate preserves order and one check at a time before dispatch",async t=>{
+ let calls=0,release;const {x,y}=await pair(t,{inboundAuthorization:{check:()=>{calls++;return new Promise(r=>{release=r})}}});
+ const received=[];x.setDiscoveryHandler(v=>received.push(v));
+ y.sendDiscovery("one");y.sendDiscovery("two");
+ await gateUntil(()=>calls===1);assert.deepEqual(received,[]);
+ release(true);await gateUntil(()=>calls===2);assert.deepEqual(received,["one"]);
+ release(true);await gateUntil(()=>received.length===2);assert.deepEqual(received,["one","two"]);
+});
+test("inbound gate checks PING before PONG and PONG before sample",async t=>{
+ let calls=0;const cfg={inboundAuthorization:{check:()=>{calls++;return true}}};
+ const {x,y}=await pair(t,cfg,cfg);assert.ok(await y.ping()>=0);assert.equal(calls,2);assert.equal(x.receivedPings,1);assert.equal(y.samples.length,1);
+});
+test("inbound denied PING emits no PONG",async t=>{
+ const {x,y,a}=await pair(t,{inboundAuthorization:{check:()=>false}});
+ const pending=y.ping();const handled=assert.rejects(pending,/manual/);
+ await gateUntil(()=>x.closed);assert.equal(x.receivedPings,0);assert.equal(a.sent.length,1);y.close("manual");await handled;
+});
+test("inbound gate rejects nonliteral approval and never delivers discovery",async t=>{
+ for(const check of [()=>1,()=>Promise.resolve("true"),()=>{throw Error("storage failed")}]){
+  const {x,y}=await pair(t,{inboundAuthorization:{check}});let n=0;x.setDiscoveryHandler(()=>n++);
+  y.sendDiscovery("payload");await gateUntil(()=>x.closed);assert.equal(n,0);
+ }
+});
+test("inbound queue fails closed at fixed capacity even with pending check",async t=>{
+ let calls=0,release;const {x,y}=await pair(t,{inboundAuthorization:{check:()=>{calls++;return new Promise(r=>{release=r})}}});
+ let delivered=0;x.setDiscoveryHandler(()=>delivered++);
+ y.sendDiscovery("first");await gateUntil(()=>calls===1);
+ for(let i=0;i<INBOUND_AUTH_LIMITS.frames;i++)y.sendDiscovery("queued");
+ await gateUntil(()=>x.closed);release(true);await tick();assert.equal(calls,1);assert.equal(delivered,0);
+});
+test("inbound authorization timeout and manual close ignore late success",async t=>{
+ for(const manual of [false,true]){
+  let release,calls=0;const {x,y}=await pair(t,{inboundAuthorization:{timeoutMs:100,check:()=>{calls++;return new Promise(r=>{release=r})}}});
+  let delivered=0;x.setDiscoveryHandler(()=>delivered++);
+  y.sendDiscovery("one");y.sendDiscovery("two");await gateUntil(()=>calls===1);
+  if(manual)x.close("manual");else await gateUntil(()=>x.closed);
+  release(true);await gateDelay(150);assert.equal(calls,1);assert.equal(delivered,0);assert.equal(x.closed,true);
+ }
+});
+test("invalid sequence is rejected without invoking inbound authorization",async t=>{
+ let n=0;const {x,a,session}=await pair(t,{inboundAuthorization:{check:()=>{n++;return true}}});
+ a.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({v:1,type:"PING",session,seq:99,nonce:randomNonce()})}));
+ assert.equal(x.closed,true);assert.equal(n,0);
+});
+test("invalid inbound gate configuration fails before peer allocation",async()=>{
+ const [a,b]=await Promise.all([createIdentity(),createIdentity()]);let allocations=0;
+ for(const inboundAuthorization of [true,{check:()=>true,timeoutMs:99},{check:()=>true,timeoutMs:2001},{check:1},{check:()=>true,extra:1}])
+  assert.throws(()=>new PeerLab(a,b.peerId,{inboundAuthorization,pcFactory:()=>{allocations++;return new PC()}}),/Invalid inbound authorization/);
+ assert.equal(allocations,0);
 });
