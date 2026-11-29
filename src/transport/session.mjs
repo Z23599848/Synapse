@@ -2,6 +2,14 @@
 import {randomNonce, signSignal, verifySignal, ReplayGuard, signedBytes, digest} from "../identity/identity.mjs";
 const enc = new TextEncoder();
 export const LIMITS = Object.freeze({frame:4096,queue:65536,samples:100,setupMs:30000,pingMs:5000,disconnectGraceMs:5000});
+export const INBOUND_AUTH_LIMITS=Object.freeze({frames:8,bytes:32768,minTimeoutMs:100,maxTimeoutMs:2000,defaultTimeoutMs:1000});
+function inboundConfig(value){
+ if(value===null)return null;
+ requireThat(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).every(k=>["check","timeoutMs"].includes(k))&&typeof value.check==="function","Invalid inbound authorization");
+ const timeoutMs=value.timeoutMs??INBOUND_AUTH_LIMITS.defaultTimeoutMs;
+ requireThat(Number.isInteger(timeoutMs)&&timeoutMs>=INBOUND_AUTH_LIMITS.minTimeoutMs&&timeoutMs<=INBOUND_AUTH_LIMITS.maxTimeoutMs,"Invalid inbound authorization timeout");
+ return Object.freeze({check:value.check,timeoutMs});
+}
 const PEER = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 function requireThat(ok, message) { if (!ok) throw Error(message); }
@@ -23,7 +31,9 @@ export function authenticatedPeerBinding(link){return link?.ready&&!link.closed?
 
 // Reliable ordered channel protocol. Start only after verified signaling.
 export class LabChannel {
-  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}}={}) {
+  #inbound;#frames=[];#bytes=0;#running=false;#cancel=null;
+  constructor(channel, session, {onStatus=()=>{}, onSample=()=>{}, maxMessage=()=>LIMITS.frame, initiator=true, onHandshake=()=>{}, inboundAuthorization=null}={}) {
+    this.#inbound=inboundConfig(inboundAuthorization);
     requireThat(TOKEN.test(session),"Invalid session");
     this.channel=channel; this.session=session; this.onStatus=onStatus; this.onSample=onSample; this.maxMessage=maxMessage;this.initiator=initiator;this.onHandshake=onHandshake;
     this.discoveryHandler=null;this.discoveryQueue=Promise.resolve();this.discoveryPending=0;this.discoveryReceived=0;this.discoverySent=0;
@@ -77,6 +87,36 @@ export class LabChannel {
       this.start();this.maybeReady();return;
     }
     requireThat(this.ready && f.type!=="HELLO","Invalid channel state");
+    if(!this.#inbound){this.#dispatch(f);return}
+    const bytes=enc.encode(wire).length;
+    requireThat(this.#frames.length<INBOUND_AUTH_LIMITS.frames&&this.#bytes+bytes<=INBOUND_AUTH_LIMITS.bytes,"Inbound authorization queue limit");
+    this.#frames.push({f,bytes});this.#bytes+=bytes;
+    if(!this.#running){this.#running=true;void this.#drain()}
+  }
+  async #drain(){
+    try{
+      while(!this.closed&&this.#frames.length){
+        const entry=this.#frames[0];
+        let timer;
+        try{
+          const decision=await Promise.race([
+            new Promise((_,reject)=>{
+              this.#cancel=()=>reject(Error("Inbound authorization cancelled"));
+              timer=setTimeout(()=>reject(Error("Inbound authorization timeout")),this.#inbound.timeoutMs);
+            }),
+            Promise.resolve().then(()=>this.closed?false:this.#inbound.check())
+          ]);
+          if(this.closed)return;
+          requireThat(decision===true,"Inbound authorization denied");
+        }finally{clearTimeout(timer);this.#cancel=null}
+        if(this.closed)return;
+        this.#frames.shift();this.#bytes-=entry.bytes;
+        this.#dispatch(entry.f);
+      }
+    }catch(e){if(!this.closed)this.close(e.message||"Inbound authorization failed")}
+    finally{this.#running=false}
+  }
+  #dispatch(f){
     if(f.type==="DISCOVERY"){
       requireThat(this.discoveryHandler&&++this.discoveryReceived<=256&&this.discoveryPending<16,"Discovery unavailable or budget exceeded");
       this.discoveryPending++;
@@ -104,6 +144,7 @@ export class LabChannel {
   close(reason="Closed") {
     if(this.closed)return;
     this.closed=true;this.ready=false;this.discoveryHandler=null;clearTimeout(this.helloTimer);clearInterval(this.openPoll);
+    this.#frames=[];this.#bytes=0;this.#cancel?.();
     if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error(reason));this.pending=null}
     for(const [n,fn] of [["open",this.onOpen],["message",this.onMessage],["close",this.onClose],["error",this.onError]])this.channel.removeEventListener(n,fn);
     try{this.channel.close()}catch{}
@@ -121,7 +162,9 @@ function waitForIce(pc) {
   });
 }
 export class PeerLab {
-  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config)}={}) {
+  #inbound;
+  constructor(identity, peerId, {iceServers=[], iceTransportPolicy="all", onStatus=()=>{}, onSample=()=>{}, disconnectGraceMs=LIMITS.disconnectGraceMs, pcFactory=config=>new RTCPeerConnection(config),inboundAuthorization=null}={}) {
+    this.#inbound=inboundConfig(inboundAuthorization);
     requireThat(PEER.test(peerId)&&peerId!==identity.peerId,"Pin other peer's fingerprint");
     this.identity=identity;this.peerId=peerId;this.onStatus=onStatus;this.onSample=onSample;this.guard=new ReplayGuard();
     this.pc=pcFactory({iceServers,iceTransportPolicy});this.state="new";this.startedAt=performance.now();this.readyAt=null;this.session=null;this.offerDigest=null;this.channel=null;this.protocol=null;this.verified=false;this.closed=false;
@@ -164,7 +207,7 @@ export class PeerLab {
   attach(c){this.channel=c;this.record("channel-attached");this.activate()}
   activate(){
     if(!this.verified||!this.channel||this.protocol||this.closed)return;
-    this.protocol=new LabChannel(this.channel,this.session,{initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
+    this.protocol=new LabChannel(this.channel,this.session,{inboundAuthorization:this.#inbound,initiator:this.role==="offer",onHandshake:event=>this.record(event),maxMessage:()=>this.pc.sctp?.maxMessageSize??LIMITS.frame,onSample:this.onSample,onStatus:s=>{
       if(s==="ready"){this.state="ready";this.record("authenticated-ready");this.readyAt=performance.now();clearTimeout(this.setupTimer);this.onStatus(s)}else this.close(s);
     }});
     authenticatedBindings.set(this.protocol,Object.freeze({local:this.identity.peerId,peerId:this.peerId}));
