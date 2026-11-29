@@ -1,3 +1,6 @@
+import {DirectNameDiscovery} from "../src/discovery/name-discovery.mjs";
+import {openPersistentNameTable,issueNameRecord} from "../src/identity/names.mjs";
+import {deviceLedgerStorage} from "./support/strict-scope-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {LabChannel,parseFrame,LIMITS,INBOUND_AUTH_LIMITS,OUTBOUND_AUTH_LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
@@ -272,4 +275,62 @@ test("invalid outbound config denies before peer allocation",async()=>{
  for(const outboundAuthorization of [true,{check:()=>true,timeoutMs:99},{check:()=>true,timeoutMs:2001},{check:1},{check:()=>true,extra:1}])
   assert.throws(()=>new PeerLab(a,b.peerId,{outboundAuthorization,pcFactory:()=>{allocations++;return new PC()}}),/Invalid outbound authorization/);
  assert.equal(allocations,0);
+});
+
+async function nameDiscoveryFixture(t){
+ const [a,b,c]=await Promise.all(Array.from({length:3},()=>createIdentity())),networkId=c.peerId,clock=()=>1700000000000;
+ const {x,y}=await signedChannelPair(t,a,b);
+ let send=true,receive=true,disclose=true;
+ const A=new DiscoveryNode(a,{restrictedAdmission:true,allowAdmission:p=>p.peerId===b.peerId,restrictedDisclosure:true,allowDisclosure:p=>disclose&&p.kind==="name"});
+ const B=new DiscoveryNode(b,{restrictedAdmission:true,allowAdmission:p=>p.peerId===a.peerId});
+ const table=async i=>openPersistentNameTable({networkId,verifierPeerId:i.peerId,provision:true,factory:deviceLedgerStorage().factory,allow:()=>true,clock});
+ const ta=await table(a),tb=await table(b);
+ t.after(()=>{A.close();B.close();ta.close();tb.close()});
+ A.attach(b.peerId,x.protocol);B.attach(a.peerId,y.protocol);
+ const na=new DirectNameDiscovery(A,networkId,{table:ta,allowSend:()=>send,clock});
+ const nb=new DirectNameDiscovery(B,networkId,{table:tb,allowReceive:()=>receive,clock});
+ const issue=(i,name,seq,extra={})=>issueNameRecord(i,{networkId,name,seq,allow:()=>true,clock,...extra});
+ return {a,b,c,A,B,x,y,ta,tb,na,nb,issue,networkId,clock,denySend:()=>{send=false},denyReceive:()=>{receive=false},denyDisclosure:()=>{disclose=false}};
+}
+test("direct signed name publication and withdrawal on authenticated link",async t=>{
+ const f=await nameDiscoveryFixture(t);
+ await f.na.publish(f.b.peerId,await f.issue(f.a,"genesis",1));await tick();await f.y.protocol.discoveryQueue;
+ assert.deepEqual(await f.tb.resolve("genesis"),{status:"single-candidate",roots:[f.a.peerId]});
+ await f.na.publish(f.b.peerId,await f.issue(f.a,"",2));await tick();await f.y.protocol.discoveryQueue;
+ assert.equal((await f.tb.resolve("genesis")).status,"not-found");assert.equal(f.B.resourceStats().frames,2);
+});
+test("direct name publication denies unowned roots, wrong network and disclosure policy",async t=>{
+ const f=await nameDiscoveryFixture(t);
+ await assert.rejects(f.na.publish(f.b.peerId,await f.issue(f.c,"genesis",1)),/Unexpected name/);
+ await assert.rejects(f.na.publish(f.b.peerId,await f.issue(f.a,"genesis",1,{networkId:f.b.peerId})),/Unexpected name/);
+ f.denyDisclosure();await assert.rejects(f.na.publish(f.b.peerId,await f.issue(f.a,"genesis",1)),/publication denied/);
+ assert.equal(f.x.protocol.discoverySent,0);
+});
+test("direct name reception denies third-party records and leaves history empty",async t=>{
+ const f=await nameDiscoveryFixture(t);
+ f.x.protocol.sendDiscovery(JSON.stringify({v:0,type:"NAME_ADVERTISE",id:randomNonce(),body:{record:await f.issue(f.c,"genesis",1)}}));
+ await tick();await f.y.protocol.discoveryQueue;assert.ok(f.y.closed);
+ assert.equal((await f.tb.resolve("genesis")).status,"not-found");
+});
+test("direct name reception denies revoked local policy",async t=>{
+ const f=await nameDiscoveryFixture(t);f.denyReceive();
+ await f.na.publish(f.b.peerId,await f.issue(f.a,"genesis",1));await tick();await f.y.protocol.discoveryQueue;
+ assert.ok(f.y.closed);assert.equal((await f.tb.resolve("genesis")).status,"not-found");
+});
+test("direct name reception rejects stale record after withdrawal",async t=>{
+ const f=await nameDiscoveryFixture(t),first=await f.issue(f.a,"genesis",1);
+ await f.na.publish(f.b.peerId,first);await tick();await f.y.protocol.discoveryQueue;
+ await f.na.publish(f.b.peerId,await f.issue(f.a,"",2));await tick();await f.y.protocol.discoveryQueue;
+ await f.na.publish(f.b.peerId,first);await tick();await f.y.protocol.discoveryQueue;
+ assert.ok(f.y.closed);assert.equal((await f.tb.resolve("genesis")).status,"not-found");
+});
+test("direct names require actual authenticated binding and independently scoped table",async t=>{
+ const f=await nameDiscoveryFixture(t);const node=new DiscoveryNode(f.c);t.after(()=>node.close());
+ assert.throws(()=>new DirectNameDiscovery(node,f.networkId,{table:f.ta}),/scope mismatch/);
+ const table=await openPersistentNameTable({networkId:f.networkId,verifierPeerId:f.c.peerId,provision:true,factory:deviceLedgerStorage().factory,allow:()=>true,clock:f.clock});t.after(()=>table.close());
+ const names=new DirectNameDiscovery(node,f.networkId,{table,allowSend:()=>true,allowReceive:()=>true,clock:f.clock});
+ const fake={ready:true,closed:false,setDiscoveryHandler(){},sendDiscovery(){throw Error("must not send")}};
+ node.attach(f.a.peerId,fake);
+ await assert.rejects(names.publish(f.a.peerId,await f.issue(f.c,"genesis",1)),/publication denied/);
+ await assert.rejects(node.receive(f.a.peerId,JSON.stringify({v:0,type:"NAME_ADVERTISE",id:randomNonce(),body:{record:await f.issue(f.a,"genesis",1)}})),/reception denied/);
 });

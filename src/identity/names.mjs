@@ -106,17 +106,19 @@ export class PersistentNameTable{
   this.#db=db;this.#network=network;this.#key=JSON.stringify([network,verifier]);this.#allow=allow;this.#clock=clock;
  }
  #check(){check(!this.#closed,"Name history closed");consent(this.#allow)}
- async #apply(operation,w,rootPeerId){
-  this.#check();const read=clockReader(this.#clock);
-  const incoming=w===undefined?null:await verify(w,this.#network,rootPeerId,read,this.#allow);
+ assertScope(network,verifier){this.#check();check(this.#key===JSON.stringify([network,verifier]),"Name history scope mismatch")}
+ async #apply(operation,w,rootPeerId,operationAllow=()=>true){
+  const permitted=()=>{this.#check();consent(operationAllow);return true};
+  permitted();const read=clockReader(this.#clock);
+  const incoming=w===undefined?null:await verify(w,this.#network,rootPeerId,read,permitted);
   for(let attempt=0;attempt<NAME_HISTORY_LIMITS.retries;attempt++){
    const snapshot=await historyTransaction(this.#db,this.#key,raw=>{
-    this.#check();const state=historyState(raw);check(read()>=state.high,"Name history clock rollback");return {result:state};
+    permitted();const state=historyState(raw);check(read()>=state.high,"Name history clock rollback");return {result:state};
    });
    const records=[];
-   for(const [root,wire] of snapshot.rows)records.push(await verify(wire,this.#network,root,read,this.#allow,true));
+   for(const [root,wire] of snapshot.rows)records.push(await verify(wire,this.#network,root,read,permitted,true));
    const outcome=await historyTransaction(this.#db,this.#key,raw=>{
-    this.#check();const state=historyState(raw),at=read();check(at>=state.high,"Name history clock rollback");
+    permitted();const state=historyState(raw),at=read();check(at>=state.high,"Name history clock rollback");
     if(JSON.stringify(state)!==JSON.stringify(snapshot))return {result:{retry:true}};
     const rows=state.rows.slice();
     if(incoming){
@@ -131,14 +133,14 @@ export class PersistentNameTable{
     return {result:{retry:false,records},write:{v:1,high:at,rows}};
    });
    if(outcome.retry)continue;
-   this.#check();const at=read();
+   permitted();const at=read();
    if(incoming){live(incoming.body,at);return incoming}
    const roots=outcome.records.filter(({body:b})=>b.name===operation&&b.expires>at).map(({body:b})=>b.root).sort();
    return Object.freeze({status:roots.length===0?"not-found":roots.length===1?"single-candidate":"ambiguous",roots:Object.freeze(roots)});
   }
   throw Error("Name history contention; retry explicitly");
  }
- observe(w,{rootPeerId}={}){check(typeof w==="string","Invalid name wire");return this.#apply(null,w,rootPeerId)}
+ observe(w,{rootPeerId,allow=()=>true}={}){check(typeof w==="string","Invalid name wire");return this.#apply(null,w,rootPeerId,allow)}
  resolve(name){alias(name);return this.#apply(name)}
  close(){this.#closed=true;this.#db.close()}
 }

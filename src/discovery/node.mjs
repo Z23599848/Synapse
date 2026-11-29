@@ -36,7 +36,7 @@ function refill(bucket,now,burst,perSecond){
   bucket.tokens=Math.min(burst,bucket.tokens+(now-bucket.at)*perSecond/1000);
   bucket.at=now;
 }
-const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL","DNA_GET","DNA_RESULT","ROUTE_ADVERTISE","ROUTE_QUERY","ROUTE_RESPONSE"];
+const TYPES=["ADVERTISE","NEIGHBOR_QUERY","NEIGHBOR_RESPONSE","INTRO_SIGNAL","DNA_GET","DNA_RESULT","ROUTE_ADVERTISE","ROUTE_QUERY","ROUTE_RESPONSE","NAME_ADVERTISE"];
 function parse(wire){
   check(typeof wire==="string"&&enc.encode(wire).length<=3000,"Discovery frame cap");
   const x=JSON.parse(wire);
@@ -165,6 +165,7 @@ export class DiscoveryNode{
     }
     check(!s.seen.has(x.id)&&s.seen.size<MAX_REQUESTS,"Duplicate or over-limit request");s.seen.add(x.id);
     if(x.type==="ROUTE_ADVERTISE"||x.type==="ROUTE_QUERY"){check(this.routeDiscovery,"Route discovery disabled");await this.routeDiscovery.receive(peerId,x);return}
+    if(x.type==="NAME_ADVERTISE"){check(this.nameDiscovery,"Name discovery disabled");await this.nameDiscovery.receive(peerId,x,s);return}
     if(x.type==="ADVERTISE"){
       check(exact(x.body,["record"]),"Invalid advertisement");
       // Validate ownership before caching a direct peer's record.
@@ -192,5 +193,5 @@ export class DiscoveryNode{
     });
   }
   detach(id){this.routeDiscovery?.detach(id);const s=this.links.get(id);if(!s)return;this.links.delete(id);for(const p of s.pending.values()){clearTimeout(p.timer);p.reject(Error("Bootstrap disconnected"))}s.pending.clear()}
-  close(){this.routeDiscovery?.close();this.dna?.close();this.introductions?.close();this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
+  close(){this.nameDiscovery?.close();this.routeDiscovery?.close();this.dna?.close();this.introductions?.close();this.closed=true;for(const id of this.links.keys())this.detach(id);this.advertisement=null}
 }

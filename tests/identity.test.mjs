@@ -1,3 +1,4 @@
+import {deviceLedgerStorage} from "./support/strict-scope-storage.mjs";
 import {createDeviceAuthorizedPeer} from "../src/transport/device-authorization.mjs";
 import {PeerLab} from "../src/transport/session.mjs";
 import {issueNameRecord,verifyNameRecord,ScopedNameTable,NAME_LIMITS,openPersistentNameTable} from "../src/identity/names.mjs";
@@ -237,27 +238,7 @@ test("device authorization validates configuration and bounds all wire envelopes
 });
 
 // Simulated strict transactions; actual IndexedDB concurrency is a separate browser gate.
-function deviceLedgerStorage(){
- const state={exists:false,rows:new Map(),writes:0};let tail=Promise.resolve();
- const factory={open(){const req={};queueMicrotask(()=>{
-  let upgradeAborted=false;
-  const db={version:1,objectStoreNames:{get length(){return state.exists?1:0},contains:k=>state.exists&&k==="scopes"},close(){},createObjectStore(){state.exists=true},
-   transaction(name,mode,options){
-    assert.equal(name,"scopes");assert.equal(mode,"readwrite");assert.equal(options.durability,"strict");
-    let aborted=false,staged,finish;const previous=tail;tail=new Promise(r=>{finish=r});
-    const tx={durability:"strict",abort(){if(aborted)return;aborted=true;queueMicrotask(()=>{tx.onabort?.();finish()})},
-     objectStore(){return {get(key){const req={};previous.then(()=>{
-      if(aborted)return;
-      req.result=structuredClone(state.rows.get(key));req.onsuccess?.();
-      if(!aborted){if(staged){state.rows.set(staged[0],structuredClone(staged[1]));state.writes++}tx.oncomplete?.();finish()}
-     });return req},put(value,key){staged=[key,value]}}}};
-    return tx;
-   }};
-  req.result=db;req.transaction={abort(){upgradeAborted=true;req.error=Error("upgrade aborted")}};
-  if(!state.exists)req.onupgradeneeded?.();
-  if(upgradeAborted)req.onerror?.();else req.onsuccess?.();
- });return req}};return {factory,state};
-}
+
 async function ledgerFixture(t){
  const f=await delegationFixture(),{factory,state}=deviceLedgerStorage();
  const config={rootPeerId:f.root.peerId,verifierPeerId:f.verifier.peerId,factory,allow:()=>true};
@@ -627,4 +608,12 @@ test("persistent names bound retained roots without eviction",async t=>{
  for(let i=1;i<NAME_LIMITS.roots;i++){const root=await createIdentity();await observeName(f.table,await named(root,"",1),root)}
  await assert.rejects(observeName(f.table,await named(b,"other",1),b),/full/);
  await observeName(f.table,await named(a,"genesis",2));assert.equal((await f.table.resolve("genesis")).status,"single-candidate");
+});
+
+test("persistent name operation consent is checked before commit",async t=>{
+ const f=await durableNameFixture(t),w=await named(a,"genesis",1);
+ let count=0;
+ await assert.rejects(f.table.observe(w,{rootPeerId:a.peerId,allow:()=>++count<4}),/consent/);
+ assert.equal((await f.table.resolve("genesis")).status,"not-found");
+ f.table.assertScope(nameNetwork,c.peerId);assert.throws(()=>f.table.assertScope(nameNetwork,b.peerId),/scope mismatch/);
 });

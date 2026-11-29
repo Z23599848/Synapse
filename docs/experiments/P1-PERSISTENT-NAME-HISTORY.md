@@ -8,3 +8,6 @@ openPersistentNameTable({networkId,verifierPeerId,provision,factory,allow,clock}
 Eight WebCrypto and simulated storage tests: provision/scope isolation, collision/rename reopen, withdrawal past expiry/reclaim, expiry/rollback, concurrent distinct roots and stale update, tamper/corrupt state, consent/wrong root/close, capacity. Real Chromium same-origin two tabs, concurrent distinct roots, collision, rename/withdrawal, both tabs closed and reopened, stale rejected and separate context denied. Six exact-head workflows and actual case output required.
 ## Limits
 No malicious storage rollback/deletion resistance, root-loss recovery, distributed consistency or global uniqueness. Locally stored signed names expose metadata to origin-local storage; local code trusted. No global time guarantee, name-based authorization, independently validated physical migration, production scalability or independent review. Reverification of up to 32 records per operation and bounded contention may be costly; benchmark before product default.
+
+## Final evidence
+P1-09f final head 764530ce555c8301b5d812167e2e0f5197b97759 passed 68/68 identity (46282097600), 209/209 integration (46282097624), six workflows and actual Chromium multi-tab persistence cases 46282097607 / 46282097625; merged #50 (0b4f24f) under owner authorization. See ../evaluation/runs/P1-09f-46282097625.md.
