@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/identity/names.mjs","/src/transport/session.mjs","/src/transport/device-authorization.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/identity/names.mjs","/src/transport/session.mjs","/src/transport/device-authorization.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/name-discovery.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -315,6 +315,32 @@ try{
   await assert.rejects(openNames(N,false),/not provisioned|missing name history/i);
   await evaluate(V5.sessionId,"durableNames.close();true");
   console.log(JSON.stringify({case:"P1-09f-persistent-name-history",browser:info.Browser,physicalHosts:1,realIndexedDB:true,sameOriginTabs:2,concurrentDistinctRoots:true,collisionAmbiguous:true,renameAndWithdrawalPersisted:true,closedBothTabsAndReopened:true,staleReplayRejected:true,independentContextDenied:true,verifierScopePinOnly:true,globalUniqueness:false}));
+  // P1-09g.1: actual signed WebRTC root-to-verifier publication (no forwarding).
+  await init(V5);
+  const directVerifier=await evaluate(V5.sessionId,"lab.identity.peerId");
+  for(const t of [V5,R,N])await evaluate(t.sessionId,`(async()=>{const {DiscoveryNode}=await import('/src/discovery/node.mjs');const {DirectNameDiscovery}=await import('/src/discovery/name-discovery.mjs');const {openPersistentNameTable}=await import('/src/identity/names.mjs');const {PeerLab}=await import('/src/transport/session.mjs');lab.directNode=new DiscoveryNode(lab.identity,{restrictedAdmission:true,allowAdmission:p=>lab.directPins.has(p.peerId),restrictedDisclosure:true,allowDisclosure:p=>p.kind==="name"});lab.directPins=new Set();lab.directTable=await openPersistentNameTable({networkId:${JSON.stringify(nameNetwork)},verifierPeerId:lab.identity.peerId,provision:true,allow:()=>true,clock:()=>${now}});lab.directNames=new DirectNameDiscovery(lab.directNode,${JSON.stringify(nameNetwork)},{table:lab.directTable,allowSend:()=>true,allowReceive:()=>true,clock:()=>${now}});lab.DirectPeer=PeerLab;lab.directPeers={};return true})()`);
+  for(const [label,t,owner] of [["root",R,root],["replacement",N,replacement]]){
+    await evaluate(t.sessionId,`(async()=>{lab.directPins.add(${JSON.stringify(directVerifier)});lab.directPeers.peer=new lab.DirectPeer(lab.identity,${JSON.stringify(directVerifier)});return true})()`);
+    await evaluate(V5.sessionId,`(async()=>{lab.directPins.add(${JSON.stringify(owner.peerId)});lab.directPeers[${JSON.stringify(label)}]=new lab.DirectPeer(lab.identity,${JSON.stringify(owner.peerId)});return true})()`);
+    const offer=await evaluate(t.sessionId,"lab.directPeers.peer.offer()");
+    const answer=await evaluate(V5.sessionId,`lab.directPeers[${JSON.stringify(label)}].answer(${JSON.stringify(offer)})`);
+    await evaluate(t.sessionId,`lab.directPeers.peer.accept(${JSON.stringify(answer)}).then(()=>true)`);
+    await until(()=>evaluate(t.sessionId,"lab.directPeers.peer.state==='ready'"),"name publisher ready");
+    await until(()=>evaluate(V5.sessionId,`lab.directPeers[${JSON.stringify(label)}].state==='ready'`),"name verifier ready");
+    await evaluate(t.sessionId,`lab.directNode.attach(${JSON.stringify(directVerifier)},lab.directPeers.peer.protocol);true`);
+    await evaluate(V5.sessionId,`lab.directNode.attach(${JSON.stringify(owner.peerId)},lab.directPeers[${JSON.stringify(label)}].protocol);true`);
+  }
+  const publishDirect=(t,wire)=>evaluate(t.sessionId,`lab.directNames.publish(${JSON.stringify(directVerifier)},${JSON.stringify(wire)}).then(()=>true)`);
+  const resolveDirect=name=>evaluate(V5.sessionId,`lab.directTable.resolve(${JSON.stringify(name)})`);
+  await publishDirect(R,nameA);await until(async()=> (await resolveDirect("shared")).status==="single-candidate","direct first name");
+  await publishDirect(N,nameB);await until(async()=> (await resolveDirect("shared")).status==="ambiguous","direct collision");
+  await publishDirect(R,renamed);await until(async()=> (await resolveDirect("genesis")).status==="single-candidate","direct rename");
+  await publishDirect(N,released);await until(async()=> (await resolveDirect("shared")).status==="not-found","direct withdrawal");
+  await assert.rejects(publishDirect(R,nameB),/Unexpected name network or root/);
+  await publishDirect(R,nameA);await until(()=>evaluate(V5.sessionId,"lab.directPeers.root.closed"),"direct stale replay closed");
+  assert.deepEqual(await resolveDirect("genesis"),{status:"single-candidate",roots:[root.peerId]});
+  for(const t of [V5,R,N])await evaluate(t.sessionId,"lab.directNode.close();for(const p of Object.values(lab.directPeers))p.close();lab.directTable.close();true");
+  console.log(JSON.stringify({case:"P1-09g.1-direct-name-discovery",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,independentlyPinnedRoots:true,directPublication:true,collisionAmbiguous:true,rename:true,withdrawal:true,thirdPartyPublishDenied:true,staleReplayClosed:true,globalUniqueness:false,thirdPartyForwarding:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
