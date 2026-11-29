@@ -233,6 +233,27 @@ try{
   await evaluate(V3.sessionId,"lab.transportLedger.close();true");
   await evaluate(D.sessionId,"lab.frameRemote.close();true");
   console.log(JSON.stringify({case:"P1-09e.3a-inbound-device-authorization",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,monitorDisabled:true,authorizedRemotePing:true,withdrawalBeforeIncomingFrame:true,deniedPingNotDispatched:true,noSecondPong:true,closedOnDenial:true,authorizedPingRttMs:framePing,globalRevocation:false,outboundPerFrameEnforcement:false}));
+  // P1-09e.3b: direct outbound protocol send requires current device authorization.
+  const outCert=await issue(device,9);
+  await evaluate(V3.sessionId,`(async()=>{lab.transportLedger=await lab.openPersistentDeviceLedger({rootPeerId:lab.transportOpts.rootPeerId,verifierPeerId:lab.identity.peerId,provision:false,allow:lab.allow});lab.transportOpts={...lab.transportOpts,certificate:${JSON.stringify(outCert)},ledger:lab.transportLedger,monitor:null,inbound:null,outbound:{timeoutMs:1000}};await lab.transportLedger.observeAuthorization(lab.transportOpts.certificate,{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow});lab.outPeer=await lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(device.peerId)},lab.transportOpts);return true})()`);
+  await evaluate(D.sessionId,`(async()=>{const {PeerLab}=await import('/src/transport/session.mjs');lab.outRemote=new PeerLab(lab.identity,${JSON.stringify(liveVerifier)});return true})()`);
+  const outOffer=await evaluate(V3.sessionId,"lab.outPeer.offer()");
+  const outAnswer=await evaluate(D.sessionId,`lab.outRemote.answer(${JSON.stringify(outOffer)})`);
+  await evaluate(V3.sessionId,`lab.outPeer.accept(${JSON.stringify(outAnswer)}).then(()=>true)`);
+  await until(()=>evaluate(V3.sessionId,"lab.outPeer.state==='ready'"),"outbound transport ready");
+  await until(()=>evaluate(D.sessionId,"lab.outRemote.state==='ready'"),"outbound remote ready");
+  const outPing=await evaluate(V3.sessionId,"lab.outPeer.protocol.ping()");
+  assert.ok(Number.isFinite(outPing)&&outPing>=0);
+  assert.equal(await evaluate(D.sessionId,"lab.outRemote.protocol.receivedPings"),1);
+  const outWithdrawal=await evaluate(R.sessionId,`lab.issueDeviceWithdrawal(lab.identity,{devicePeerId:${JSON.stringify(device.peerId)},scope:"device-auth",seq:10,allow:lab.allow,clock:()=>lab.time})`);
+  await evaluate(V3.sessionId,`lab.transportLedger.observeWithdrawal(${JSON.stringify(outWithdrawal)},{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow}).then(()=>true)`);
+  assert.equal(await evaluate(V3.sessionId,"lab.outPeer.state"),"ready");
+  assert.equal(await evaluate(V3.sessionId,"lab.reject(()=>lab.outPeer.protocol.ping(),/Stale device sequence/)"),true);
+  await until(()=>evaluate(V3.sessionId,"lab.outPeer.closed"),"outbound withdrawal closed");
+  assert.equal(await evaluate(D.sessionId,"lab.outRemote.protocol.receivedPings"),1);
+  await evaluate(V3.sessionId,"lab.transportLedger.close();true");
+  await evaluate(D.sessionId,"lab.outRemote.close();true");
+  console.log(JSON.stringify({case:"P1-09e.3b-outbound-device-authorization",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,monitorDisabled:true,inboundGateDisabled:true,authorizedDirectPing:true,withdrawalBeforeOutgoingFrame:true,deniedPingNotDelivered:true,closedOnDenial:true,authorizedPingRttMs:outPing,globalRevocation:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}
