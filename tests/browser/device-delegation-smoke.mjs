@@ -9,7 +9,7 @@ import {once} from "node:events";
 import {performance} from "node:perf_hooks";
 
 const root=resolve(import.meta.dirname,"../..");
-const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/identity/names.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
+const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/identity/delegation.mjs","/src/identity/names.mjs","/src/transport/session.mjs","/src/transport/device-authorization.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs","/src/dna/storage.mjs","/src/discovery/routes.mjs","/src/discovery/capabilities.mjs"]);
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"text/javascript; charset=utf-8"};
 const server=createServer(async(req,res)=>{
   const p=req.url==="/lab/webrtc/"?"/lab/webrtc/index.html":req.url;
@@ -167,6 +167,27 @@ try{
   assert.equal(await evaluate(V3.sessionId,`lab.reject(()=>lab.nameTable.observe(${JSON.stringify(renamed)},{rootPeerId:${JSON.stringify(replacement.peerId)}}),/Unexpected name network or root/)`),true);
   await evaluate(V3.sessionId,"lab.nameTable.close();true");
   console.log(JSON.stringify({case:"P1-09d-scoped-names",browser:info.Browser,physicalHosts:1,rootContexts:2,publicWireOnly:true,collisionAmbiguous:true,rename:true,staleRejected:true,withdrawal:true,wrongRootRejected:true,globalUniqueness:false,transportAuthorization:false}));
+  // P1-09e.1: independently pinned verifier's actual key, real signed WebRTC, strict local ledger.
+  const liveVerifier=await evaluate(V3.sessionId,"lab.identity.peerId");
+  await evaluate(V3.sessionId,`(async()=>{lab.transport=await import('/src/transport/device-authorization.mjs');lab.session=await import('/src/transport/session.mjs');lab.transportOpts={rootPeerId:${JSON.stringify(root.peerId)},certificate:${JSON.stringify(restored)},clock:()=>lab.time,allow:lab.allow};lab.transportLedger=await lab.openPersistentDeviceLedger({rootPeerId:lab.transportOpts.rootPeerId,verifierPeerId:lab.identity.peerId,provision:true,allow:lab.allow});lab.transportOpts.ledger=lab.transportLedger;await lab.transportLedger.observeAuthorization(lab.transportOpts.certificate,{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow});return true})()`);
+  assert.equal(await evaluate(V3.sessionId,`lab.reject(()=>lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(replacement.peerId)},lab.transportOpts),/does not match transport pin/)`),true);
+  await evaluate(V3.sessionId,`(async()=>{lab.authorizedPeer=await lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(device.peerId)},lab.transportOpts);return true})()`);
+  await evaluate(D.sessionId,`(async()=>{const {PeerLab}=await import('/src/transport/session.mjs');lab.remotePeer=new PeerLab(lab.identity,${JSON.stringify(liveVerifier)});return true})()`);
+  const deviceOffer=await evaluate(V3.sessionId,"lab.authorizedPeer.offer()");
+  const deviceAnswer=await evaluate(D.sessionId,`lab.remotePeer.answer(${JSON.stringify(deviceOffer)})`);
+  await evaluate(V3.sessionId,`lab.authorizedPeer.accept(${JSON.stringify(deviceAnswer)}).then(()=>true)`);
+  await until(()=>evaluate(V3.sessionId,"lab.authorizedPeer.state==='ready'"),"authorized transport ready");
+  await until(()=>evaluate(D.sessionId,"lab.remotePeer.state==='ready'"),"remote transport ready");
+  const devicePing=await evaluate(V3.sessionId,"lab.authorizedPeer.ping()");
+  assert.ok(Number.isFinite(devicePing)&&devicePing>=0);
+  const deviceWithdrawal=await evaluate(R.sessionId,`lab.issueDeviceWithdrawal(lab.identity,{devicePeerId:${JSON.stringify(device.peerId)},scope:"device-auth",seq:4,allow:lab.allow,clock:()=>lab.time})`);
+  await evaluate(V3.sessionId,`lab.transportLedger.observeWithdrawal(${JSON.stringify(deviceWithdrawal)},{scope:"device-auth",clock:lab.transportOpts.clock,allow:lab.allow}).then(()=>true)`);
+  assert.equal(await evaluate(V3.sessionId,"lab.reject(()=>lab.authorizedPeer.ping(),/Stale device sequence/)"),true);
+  assert.equal(await evaluate(V3.sessionId,"lab.authorizedPeer.closed"),true);
+  assert.equal(await evaluate(V3.sessionId,`lab.reject(()=>lab.transport.createDeviceAuthorizedPeer(lab.identity,${JSON.stringify(device.peerId)},lab.transportOpts),/Stale device sequence/)`),true);
+  await evaluate(V3.sessionId,"lab.transportLedger.close();true");
+  await evaluate(D.sessionId,"lab.remotePeer.close();true");
+  console.log(JSON.stringify({case:"P1-09e.1-device-authorized-transport",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,actualVerifierPin:true,wrongDeviceDenied:true,authorizedPing:true,observedWithdrawalBlocksNextPing:true,closedOnDenial:true,reconnectDenied:true,globalRevocation:false,perFrameEnforcement:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}

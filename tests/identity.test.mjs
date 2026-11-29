@@ -1,3 +1,5 @@
+import {createDeviceAuthorizedPeer} from "../src/transport/device-authorization.mjs";
+import {PeerLab} from "../src/transport/session.mjs";
 import {issueNameRecord,verifyNameRecord,ScopedNameTable,NAME_LIMITS} from "../src/identity/names.mjs";
 import {issueDeviceAuthorization,verifyDeviceAuthorization,prepareDeviceVerifier,proveDeviceAuthorization,DEVICE_LIMITS,issueDeviceWithdrawal,openPersistentDeviceLedger,DEVICE_LEDGER_LIMITS} from "../src/identity/delegation.mjs";
 import {provisionPersistentIdentity,openPersistentIdentity} from "../src/identity/persistent.mjs";
@@ -430,4 +432,66 @@ test("name table checks live consent and closure",async()=>{
  assert.equal(t.resolve("genesis").status,"not-found");
  await observeName(t,w);t.close();assert.throws(()=>t.resolve("genesis"),/closed/);
  await assert.rejects(observeName(t,w),/closed/);
+});
+
+class DeviceTransportPC extends EventTarget{
+ iceGatheringState="complete";connectionState="new";remoteCalls=0;createdChannels=0;
+ createDataChannel(){this.createdChannels++;const channel=new EventTarget();channel.readyState="connecting";channel.close=()=>{channel.readyState="closed"};return channel}
+ async createOffer(){return {type:"offer",sdp:"synthetic device offer"}}
+ async createAnswer(){return {type:"answer",sdp:"synthetic device answer"}}
+ async setLocalDescription(d){this.localDescription=d}
+ async setRemoteDescription(d){this.remoteCalls++;this.remoteDescription=d}
+ close(){this.connectionState="closed"}
+}
+function deviceTransportOptions(f,extra={}){return {rootPeerId:f.root.peerId,certificate:f.certificate,ledger:f.ledger,clock:f.options.clock,allow:()=>true,transport:{pcFactory:()=>new DeviceTransportPC()},...extra}}
+async function deviceTransport(t,f,extra={}){const p=await createDeviceAuthorizedPeer(f.verifier,f.device.peerId,deviceTransportOptions(f,extra));t.after(()=>p.close());return p}
+function legacyDevicePeer(t,f){const p=new PeerLab(f.device,f.verifier.peerId,{pcFactory:()=>new DeviceTransportPC()});t.after(()=>p.close());return p}
+test("device transport denies absent observation before allocating peer connection",async t=>{
+ const f=await ledgerFixture(t);let allocations=0;
+ const cfg=deviceTransportOptions(f,{transport:{pcFactory:()=>{allocations++;return new DeviceTransportPC()}}});
+ await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.device.peerId,cfg),/not current/);
+ await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.device.peerId,{...cfg,ledger:null}),/ledger required/);
+ assert.equal(allocations,0);
+ await f.ledger.observeAuthorization(f.certificate,f.options);
+ await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.replacement.peerId,cfg),/does not match/);
+ await assert.rejects(createDeviceAuthorizedPeer(f.replacement,f.device.peerId,cfg),/scope mismatch/);
+ await assert.rejects(createDeviceAuthorizedPeer(f.verifier,f.device.peerId,{...cfg,allow:()=>false}),/consent/);
+ assert.equal(allocations,0);
+});
+test("device transport combines exact root authorization with signed pinned offer and answer",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const p=await deviceTransport(t,f),other=legacyDevicePeer(t,f);
+ const offer=await p.offer(),response=await other.answer(offer);await p.accept(response);
+ assert.ok(p.verified&&other.verified);assert.equal(p.pc.remoteCalls,1);
+ const evidence=await p.recheckDeviceAuthorization();assert.equal(evidence.root,f.root.peerId);assert.equal(evidence.peerId,f.device.peerId);assert.equal(evidence.local,f.verifier.peerId);
+});
+test("device transport responder denies withdrawal before remote SDP",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const p=await deviceTransport(t,f),other=legacyDevicePeer(t,f),offer=await other.offer();
+ await f.ledger.observeWithdrawal(await f.withdraw(2),f.options);
+ await assert.rejects(p.answer(offer),/Stale/);assert.equal(p.pc.remoteCalls,0);assert.ok(p.closed);
+});
+test("device transport initiator denies withdrawal before accepting answer",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const p=await deviceTransport(t,f),other=legacyDevicePeer(t,f),offer=await p.offer(),answer=await other.answer(offer);
+ await f.ledger.observeWithdrawal(await f.withdraw(2),f.options);
+ await assert.rejects(p.accept(answer),/Stale/);assert.equal(p.pc.remoteCalls,0);assert.ok(p.closed);
+});
+test("device transport denies expiration and consent loss before next operation",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ let allowed=true;const p=await deviceTransport(t,f,{allow:()=>allowed}),q=await deviceTransport(t,f);
+ allowed=false;await assert.rejects(p.offer(),/consent/);assert.equal(p.pc.createdChannels,0);assert.ok(p.closed);
+ f.advance(DEVICE_LIMITS.certificateMs);await assert.rejects(q.recheckDeviceAuthorization(),/lifetime/);assert.ok(q.closed);
+});
+test("device transport suppresses outgoing signal after consent changes during SDP generation",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ let allowed=true;const p=await deviceTransport(t,f,{allow:()=>allowed});
+ const original=p.pc.createOffer.bind(p.pc);p.pc.createOffer=async()=>{allowed=false;return original()};
+ await assert.rejects(p.offer(),/consent/);assert.ok(p.closed);
+});
+test("device transport rejects tampered signed signaling independently of current certificate",async t=>{
+ const f=await ledgerFixture(t);await f.ledger.observeAuthorization(f.certificate,f.options);
+ const p=await deviceTransport(t,f),other=legacyDevicePeer(t,f),raw=JSON.parse(await other.offer());
+ raw.body.sdp+="tamper";await assert.rejects(p.answer(JSON.stringify(raw)),/signature/);
+ assert.equal(p.pc.remoteCalls,0);assert.ok(p.closed);
 });
