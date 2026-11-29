@@ -354,6 +354,36 @@ try{
   assert.deepEqual(await resolveDirect("genesis"),{status:"single-candidate",roots:[root.peerId]});
   for(const t of [V5,R,N])await evaluate(t.sessionId,"lab.directNode.close();for(const p of Object.values(lab.directPeers))p.close();lab.directTable.close();true");
   console.log(JSON.stringify({case:"P1-09g.1-direct-name-discovery",browser:info.Browser,physicalHosts:1,realWebRTC:true,realIndexedDB:true,independentlyPinnedRoots:true,directPublication:true,collisionAmbiguous:true,rename:true,withdrawal:true,thirdPartyPublishDenied:true,staleReplayClosed:true,globalUniqueness:false,thirdPartyForwarding:false}));
+  // P1-09h.1: root-assisted atomic local replacement; all key operations stay in creating contexts.
+  const migrationTime=await evaluate(R.sessionId,"lab.time");
+  const migrationCfg={rootPeerId:root.peerId,verifierPeerId:directVerifier,scope:"device-auth",oldDevicePeerId:device.peerId,replacementPeerId:replacement.peerId};
+  for(const t of [D,N,V5])await evaluate(t.sessionId,`(()=>{lab.time=${migrationTime};lab.migrationOpts={... ${JSON.stringify(migrationCfg)},clock:()=>lab.time,allow:lab.allow};return true})()`);
+  const oldMigrationCert=await issue(device,1),newMigrationCert=await issue(replacement,1);
+  const migrationWithdrawal=await evaluate(R.sessionId,`lab.issueDeviceWithdrawal(lab.identity,{devicePeerId:${JSON.stringify(device.peerId)},scope:"device-auth",seq:2,allow:lab.allow,clock:()=>lab.time})`);
+  await evaluate(V5.sessionId,`(async()=>{lab.migrationLedger=await lab.openPersistentDeviceLedger({...lab.migrationOpts,provision:true});await lab.migrationLedger.observeAuthorization(${JSON.stringify(oldMigrationCert)},lab.migrationOpts);return true})()`);
+  const migrationChallenge=await evaluate(V5.sessionId,`(async()=>{lab.oldMigrationPending=await lab.prepareDeviceVerifier(${JSON.stringify(oldMigrationCert)},{...lab.migrationOpts,ledger:lab.migrationLedger});return lab.oldMigrationPending.challenge})()`);
+  const migrationProof=await evaluate(D.sessionId,`lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(oldMigrationCert)},${JSON.stringify(migrationChallenge)},lab.migrationOpts)`);
+  const badMigration=JSON.parse(newMigrationCert);badMigration.body.seq=9;
+  await assert.rejects(evaluate(V5.sessionId,`lab.migrationLedger.observeReplacement(${JSON.stringify(migrationWithdrawal)},${JSON.stringify(JSON.stringify(badMigration))},lab.migrationOpts)`),/signature/);
+  assert.equal((await evaluate(V5.sessionId,`lab.migrationLedger.assertCurrent(${JSON.stringify(oldMigrationCert)},lab.migrationOpts)`)).body.device,device.peerId);
+  const migrated=await evaluate(V5.sessionId,`lab.migrationLedger.observeReplacement(${JSON.stringify(migrationWithdrawal)},${JSON.stringify(newMigrationCert)},lab.migrationOpts)`);
+  assert.equal(migrated.root,root.peerId);assert.equal(migrated.replacementDevice,replacement.peerId);
+  await assert.rejects(evaluate(V5.sessionId,`lab.oldMigrationPending.verify(${JSON.stringify(migrationProof)})`),/Stale/);
+  await evaluate(V5.sessionId,"lab.migrationLedger.close();true");
+  await cmd("Target.closeTarget",{targetId:V5.targetId});
+  const V6=await tab(url,contexts[2].browserContextId);
+  // New tab uses independently retained verifier scope pin, not verifier private key migration.
+  await init(V6);
+  await evaluate(V6.sessionId,`(async()=>{lab.time=${migrationTime};lab.migrationOpts={...${JSON.stringify(migrationCfg)},clock:()=>lab.time,allow:lab.allow};lab.migrationLedger=await lab.openPersistentDeviceLedger({...lab.migrationOpts,provision:false});return true})()`);
+  await assert.rejects(evaluate(V6.sessionId,`lab.migrationLedger.observeAuthorization(${JSON.stringify(oldMigrationCert)},lab.migrationOpts)`),/Stale/);
+  const newMigrationChallenge=await evaluate(V6.sessionId,`(async()=>{lab.newMigrationPending=await lab.prepareDeviceVerifier(${JSON.stringify(newMigrationCert)},{...lab.migrationOpts,ledger:lab.migrationLedger});return lab.newMigrationPending.challenge})()`);
+  await assert.rejects(evaluate(D.sessionId,`lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(newMigrationCert)},${JSON.stringify(newMigrationChallenge)},lab.migrationOpts)`),/Wrong device/);
+  const newMigrationProof=await evaluate(N.sessionId,`lab.proveDeviceAuthorization(lab.identity,${JSON.stringify(newMigrationCert)},${JSON.stringify(newMigrationChallenge)},lab.migrationOpts)`);
+  const acceptedMigration=await evaluate(V6.sessionId,`lab.newMigrationPending.verify(${JSON.stringify(newMigrationProof)})`);
+  assert.equal(acceptedMigration.root,root.peerId);assert.equal(acceptedMigration.device,replacement.peerId);
+  assert.deepEqual(await evaluate(V6.sessionId,`lab.migrationLedger.observeReplacement(${JSON.stringify(migrationWithdrawal)},${JSON.stringify(newMigrationCert)},lab.migrationOpts)`),migrated);
+  await evaluate(V6.sessionId,"lab.migrationLedger.close();true");
+  console.log(JSON.stringify({case:"P1-09h.1-atomic-device-replacement",browser:info.Browser,physicalHosts:1,realIndexedDB:true,independentRootAndDevices:true,invalidPairPreservedOld:true,oldPendingProofRejected:true,reopenedLedger:true,oldReplayRejected:true,replacementPossessionProven:true,rootUnchanged:true,idempotentRetry:true,publicWireOnly:true,verifierScopePinOnlyAfterReopen:true,actualDeviceLoss:false,globalRevocation:false,rootLossRecovery:false}));
   for(const c of contexts)await cmd("Target.disposeBrowserContext",{browserContextId:c.browserContextId});
   console.log(JSON.stringify({case:"P1-09b-device-delegation",browser:info.Browser,physicalHosts:1,independentContexts:4,distinctKeys:true,privateKeysNonextractable:true,rootPinned:true,validProof:true,replayRejected:true,wrongRootRejected:true,wrongChallengeRejected:true,invalidAttemptConsumed:true,expiredChallengeRejected:true,replacementSameRoot:true,oldDeviceCannotProveReplacement:true,oldCertificateStillValid:true,consentDenied:true,publicWireOnly:true,actualDeviceMigration:false}));
 }catch(e){console.error(e.message);process.exitCode=1}

@@ -32,8 +32,9 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | P1-09f durable name history | #5 #8 #19 | 68/68 identity, 209/209 integration, six workflows and two dedicated Chromium cases; merged #50 |
 | Review | P1-09g.1 direct name publication | #5 #8 #19 | 69/69 identity, 216/216 integration, six workflows, two actual Chromium cases; merged #51 |
 | Review | P1-10a readiness/evidence consolidation | #19 #21 | self-assessment in P1-READINESS-001, no independent approval |
-| In progress | P1-09g.2a pinned one-hop lookup | #8 #19 | six unit cases and dedicated browser case; CI pending |
-| Backlog | P1-09h recovery and migration | #5 #19 | root-loss tradeoffs, no unsafe key export; physical test blocked |
+| Review | P1-09g.2a pinned one-hop lookup | #8 #19 | 69/69 identity, 222/222 integration, six workflows, both Chromium cases; merged #52 |
+| In progress | P1-09h.1 atomic local device replacement | #5 #19 | eight unit tests and dedicated Chromium case; CI pending |
+| Backlog | P1-09h.2 root-loss policy / physical migration | #5 #19 | custody and recovery decision; physical testing deferred |
 | Backlog | P1-10 independent security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 merged dfdbdb9; PR #29 merged 97d3549 after all six workflows passed on 14f3b74. R9 remains bounded lab evidence; provider discovery and physical/independent review open.

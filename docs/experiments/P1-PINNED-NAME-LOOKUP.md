@@ -8,3 +8,6 @@ NAME_QUERY {rootPeerId}, NAME_RESPONSE {record: signed wire or null} in discover
 Six transport cases: positive one-hop registration/withdrawal, unavailable/denied, stale, unsolicited, pending limit/detach and scope/third-party checks. Actual Chromium case reuses authenticated two-root/one-verifier links, requester receives third-party signed record, withdrawal, denied response, no direct root link. All six exact-head workflows plus actual case required. No physical multi-host, global naming, name-based authentication or independent acceptance.
 ## Limits
 A malicious intermediary can withhold records or replay unexpired history unseen by requester. Signed record proves root signature, not global freshness or uniqueness. Metadata disclosed to selected intermediary; no anonymity guarantee. No alias search, delegated publication, global lookup, global revocation or production acceptance. Physical C2–C7 deferred.
+
+## Final evidence
+P1-09g.2a final head 154df064fc13f637dd2deefdc7e280631d050ec3 passed 69/69 identity (46289039434), 222/222 integration (46289039252), all six workflows and actual Chromium lookup cases 46289039278 / 46289039270; merged #52 (3c6fc2f) under owner authorization. See ../evaluation/runs/P1-09g2a-46289039270.md.
