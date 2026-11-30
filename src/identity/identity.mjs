@@ -12,7 +12,8 @@ const ALG = {name:"ECDSA", hash:"SHA-256"};
 const fields = ["role","sessionId","senderPeerId","recipientPeerId","issuedAtUtc","expiresAtUtc","nonce","offerDigest","sdp"];
 
 export function encode64(bytes) {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  // Preserve the original conversion semantics, including typed-array views.
+  const u8 = new Uint8Array(bytes);
   let binary = "";
   const len = u8.byteLength;
   const CHUNK_SIZE = 4096;
