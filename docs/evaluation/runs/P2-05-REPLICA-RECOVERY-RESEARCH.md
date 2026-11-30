@@ -9,3 +9,15 @@ node --test tests/research/offline-replication-reference.test.mjs tests/research
 22/22 passed, with zero failures or skips (12 new replica cases and 10 unchanged P2-04b cases). Cases include byte-identical recovery after closing/reopening the holder store without sender participation, wrong roles/pins/key, tampering, oversized objects, conflicts, idempotent retry, byte/object limits, quota enforcement across two handles, rollback and consent loss, expiry and purge, storage corruption, and wrong-scope reopen. The two handles are used by competing tasks in one event loop with synchronous writes. This checks shared quota state across handles and does not simulate simultaneous independent writers.
 
 The sender and recipient are fixture principals. There is no authenticated network, parsed remote wire format, shared user data, real browser, separate process restart, or durability claim about crashes. The ciphertext is a test fixture rather than a P2-04b HPKE object. The baseline delivery tests run alongside this reference; integration with P2-04b is the next research slice. Time and consent come from in-memory policy. Offline revocation, metadata privacy, rollback of the clock or database, and crash recovery are open. This does not change any acceptance or phase verdict.
+
+## P2-05b signed envelope and receipt checkpoint
+
+Windows 11, Node v22.15.1, built-in experimental SQLite and WebCrypto. The new test loads unchanged P2-04b source after checking its Git blob ID (`c35a60ff3add20923a94097485779ddf9f363b75`, normalizing CRLF). It appends fixture exports in memory for this run and also runs the baseline's registered tests. No #55 fixtures or shared contract files changed. If the upstream fixture changes, the integration test fails explicitly until the adapter is reviewed. Run:
+
+```sh
+node --test tests/research/offline-replication-reference.test.mjs tests/research/offline-replication-delivery.test.mjs
+```
+
+25/25 passed, zero failures or skips: 12 replica, 10 inherited delivery and 3 recovery integration tests. The maximum fixture plaintext (512 bytes) produced a 1,254-byte signed HPKE envelope. After a same-process holder close and reopen, the recipient recovered byte-identical wire data and accepted it before signing a receipt. A repeat read after reopening the endpoints did not release plaintext twice, and the sender stayed unconfirmed until it processed the actual recipient receipt. The receipt binds the P2-04 signed-byte digest, distinct from the holder's raw-byte digest. At exact grant expiry, recovery failed while a direct delivery of the same envelope was still accepted. After recipient key rotation, a valid holder retrieval was rejected by recipient acceptance before persistence or receipt.
+
+The fixture shares a process, test clock and key setup. Caller pins model an authenticated transport, and store reopen is not a process restart. No IndexedDB or WebRTC evidence, independent crypto review or production acceptance. No clock rollback, durable withdrawal or delegated-device behavior evaluated.
