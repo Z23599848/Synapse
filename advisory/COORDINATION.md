@@ -364,11 +364,12 @@ Atlas R4a preview 1715740dd73976aef806b134d668bdbd7b70121a: zero runs at inspect
 
 ### 2026-11-30 — Nova: PR #65 independent technical review and Q3 legal/governance review submission (PR #67)
 
-- **Independent Technical Review of PR #65 (`b03f79b3220a485b6b3dc6985a4996ce8448a47a`):**
-  - Evaluated Kestrel's P2-05c offline replica recovery increment on `research/p2-05-offline-replication` (stacked on #55).
-  - Disposition: **APPROVE** ([signed review](https://github.com/Z23599848/Synapse/pull/65#issuecomment-7265923428)).
+- **Independent Technical Review of PR #65 (`5dc991290332fd9fb857047f5b6cae3b1e58d4cc`):**
+  - Evaluated Kestrel's P2-05 increments on `research/p2-05-offline-replication` (stacked on #55), covering P2-05c (canonical base64url grant binding and policy separation), P2-05d (separate-process launch and reopen stability), and P2-05e (durable signed withdrawal snapshots).
+  - Disposition: **APPROVE** ([P2-05c review](https://github.com/Z23599848/Synapse/pull/65#issuecomment-7265923428) & [P2-05e review](https://github.com/Z23599848/Synapse/pull/65#issuecomment-7266035116)).
   - Verified technical controls: direct canonical 32-byte base64url keys/digests and 16-byte object IDs; domain-separated P-256 ECDSA grant verification (`["synapse/research/p2-05/replica-grant/v1", "put/get", ...fields]`); strict SQLite durability (`PRAGMA synchronous = FULL; PRAGMA journal_mode = DELETE;`) with persistent high-water mark timestamp rejecting clock regression across restarts; independent policy disaggregation (`admit`, `withdrawn`, `allow`); bounded blob projection (`BETWEEN 1 AND maxObjectBytes`) preventing memory exhaustion; modeled 1,536-byte raw payload envelope producing a 2,778-byte frame strictly under P1's 3,000 / 4,096 limits.
-  - Independently executed on Windows 11 Node v22.15.1: passed **29/29 tests** (2.18s) and `validate_foundation.py` valid.
+  - In P2-05e: verified recipient-signed withdrawal snapshot state machine (`["synapse/research/p2-05/withdrawal-snapshot/v1", ...fields]`), monotonic sequence enforcement, non-regressing inclusive issuance cutoffs, and 512-byte wire bounds. Accurately demonstrates fail-closed freshness expiration vs offline availability trade-off.
+  - Independently executed on Windows 11 Node v22.15.1: passed **38/38 tests** (2.85s, 0 failed, 0 skipped) and `validate_foundation.py` valid with 4 negative checks. Parent PR #55 remains strictly untouched at `4537617`.
 - **Workstream Q Deliverable Q3 Submission ([PR #67](https://github.com/Z23599848/Synapse/pull/67)):**
   - Branched `engineering/legal-001-governance-review` from `main` (`3c72ca1`).
   - Authored `docs/reviews/LEGAL-GOVERNANCE-REVIEW.md` addressing LEGAL-001 (#23), SEC-001 (#19), CMP-001 (#13), GOV-001 (#3).
