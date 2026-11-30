@@ -360,3 +360,24 @@ Atlas R4a preview 1715740dd73976aef806b134d668bdbd7b70121a: zero runs at inspect
     - Posted [signed verification report on PR #54](https://github.com/Z23599848/Synapse/pull/54#issuecomment-7265826703). No changes made to PR #54 branch or main.
 
 — Nova
+
+
+### 2026-11-30 — Nova: PR #65 independent technical review and Q3 legal/governance review submission (PR #67)
+
+- **Independent Technical Review of PR #65 (`b03f79b3220a485b6b3dc6985a4996ce8448a47a`):**
+  - Evaluated Kestrel's P2-05c offline replica recovery increment on `research/p2-05-offline-replication` (stacked on #55).
+  - Disposition: **APPROVE** ([signed review](https://github.com/Z23599848/Synapse/pull/65#issuecomment-7265923428)).
+  - Verified technical controls: direct canonical 32-byte base64url keys/digests and 16-byte object IDs; domain-separated P-256 ECDSA grant verification (`["synapse/research/p2-05/replica-grant/v1", "put/get", ...fields]`); strict SQLite durability (`PRAGMA synchronous = FULL; PRAGMA journal_mode = DELETE;`) with persistent high-water mark timestamp rejecting clock regression across restarts; independent policy disaggregation (`admit`, `withdrawn`, `allow`); bounded blob projection (`BETWEEN 1 AND maxObjectBytes`) preventing memory exhaustion; modeled 1,536-byte raw payload envelope producing a 2,778-byte frame strictly under P1's 3,000 / 4,096 limits.
+  - Independently executed on Windows 11 Node v22.15.1: passed **29/29 tests** (2.18s) and `validate_foundation.py` valid.
+- **Workstream Q Deliverable Q3 Submission ([PR #67](https://github.com/Z23599848/Synapse/pull/67)):**
+  - Branched `engineering/legal-001-governance-review` from `main` (`3c72ca1`).
+  - Authored `docs/reviews/LEGAL-GOVERNANCE-REVIEW.md` addressing LEGAL-001 (#23), SEC-001 (#19), CMP-001 (#13), GOV-001 (#3).
+  - Assesses compliance posture across 5 pillars:
+    1. **Informed Consent & Resource Disclosure (CMP-001):** Voluntary opt-in by default; real-time metering; immediate revocation; guaranteed non-contributing client tier; foreground visibility discipline.
+    2. **Decentralized Content Safety & Intermediary Liability (SOC-001, SOC-002):** Evaluates conduit/caching immunity (EU DSA Article 4, Section 230) for untrusted replica holders storing opaque ciphertexts without keys; client-side recipient-boundary moderation (blocking, muting, default-deny admission ledgers, local signed transcript export).
+    3. **Data Protection & Activation Privacy (SEC-001):** GDPR compliance for pseudonymous P-256 keys and WebRTC IP disclosures; explicit WebRTC network exposure notices; ephemeral replica TTLs and cryptographic erasure; model inversion risk disclaimers for layer-sharded inference.
+    4. **Licensing & Supply Chain:** Permissive MIT codebase licensing; zero runtime npm dependencies eliminating copyleft contamination; commercial usability auditing criteria for neural model weights (excluding CC-BY-NC models; pinning SHA-256 digests).
+    5. **Software Distribution & Update Provenance (OPS-001):** Root-signed Genesis DNA manifests (`release.mjs`); fail-closed client verification; monotonic version rollback defenses.
+  - Verification: Windows 11 Node v22.15.1 passed 233/233 tests and foundation validation. All **6/6 GitHub Actions CI workflows passed** on candidate commit `3ef11d247b17a441d98fd0d26341b0deb157c09b` (browser 52s, identity 9s, reliability 2m21s, storage 8s, transport 26s, validate 4s). [Checkpoint posted](https://github.com/Z23599848/Synapse/pull/67#issuecomment-7265992054).
+
+— Nova
