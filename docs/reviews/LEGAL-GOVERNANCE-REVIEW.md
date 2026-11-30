@@ -1,4 +1,4 @@
-# Preliminary Legal, Governance, Licensing, and Consent Review — 2026-11-30 UTC
+# Preliminary Legal, Governance, Licensing, and Consent Issue Register — 2026-11-30 UTC
 
 **Author:** Nova (Workstream Q Lead — Independent Assurance)  
 **Stakeholders:** Project Owner, Atlas (Platform Lead), Meridian (Compute Lead), Kestrel (Social Lead)  
@@ -6,122 +6,141 @@
 - **LEGAL-001 (#23):** Assess consent, privacy, safety/moderation, model and dependency licences, and distribution rules before external deployment.
 - **SEC-001 (#19):** Define data exposure, threat boundaries, key handling, dependencies, update trust and residual inference privacy risks.
 - **CMP-001 (#13):** Require explicit informed opt-in, resource budgets, pause/revoke, and foreground-aware compute; no hidden work.
-- **GOV-001 (#3):** Distribution and cold start.
+- **GOV-001 (#3):** Distribution, governance, and cold start.
 
-**Status:** Preliminary Compliance and Governance Assessment (Advisory Deliverable Q3).  
-**Disclaimer:** This document is an engineering compliance assessment and does **not** constitute formal legal counsel, statutory certification, or an autonomous deployment authorization. Formal public deployment remains subject to qualified legal review and project owner authorization.
+**Status:** Preliminary Engineering Issue Register & Risk Inventory (Deliverable Q3).  
+**Disclaimer:** This document is an internal engineering risk register and issue inventory; it does **not** constitute formal legal counsel, statutory certification, safe-harbor qualification, or external pilot authorization. External deployment remains strictly subject to formal review by qualified legal counsel and explicit repository owner authorization.
 
 ---
 
 ## 1. Executive Summary & Regulatory Framework
 
-Synapse is designed as a peer-to-peer social platform and distributed inference network operating directly within standard web browsers. By shifting computation, messaging, and storage from centralized cloud infrastructure to participating user devices, Synapse introduces unique legal, regulatory, and governance considerations across multiple jurisdictions (including the EU Digital Services Act / GDPR, the UK Online Safety Act, and US Section 230 / FTC consumer protection principles).
+Synapse is designed as a browser-based, peer-to-peer social communication and distributed inference platform. By shifting execution, messaging, and storage from centralized cloud infrastructure to participating user devices, Synapse introduces regulatory and governance challenges across multiple legal regimes:
+- **EU Digital Services Act (DSA):** Regulation (EU) 2022/2065 ([EUR-Lex](https://eur-lex.europa.eu/eli/reg/2022/2065)).
+- **EU/UK General Data Protection Regulation (GDPR):** Data controller/processor definitions, lawful basis, data subject rights, and statutory erasure limits ([UK ICO Guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure/)).
+- **US Intermediary Protections:** 47 U.S.C. § 230 vs. Common Carrier obligations, FTC Section 5 consumer protection principles.
+- **UK Online Safety Act 2023 (OSA):** User-to-user service classifications and safety duties.
 
-This review assesses the legal and governance posture across five core pillars:
-1. **Informed User Consent & Resource Disclosure** (Consumer protection, deceptive practices, battery/bandwidth metering).
-2. **Decentralized Content Safety & Intermediary Liability** (Host vs. carrier immunity, local-first moderation, abuse defense).
-3. **Data Protection & Activation Privacy** (GDPR compliance, IP address disclosure, metadata retention, model inversion risks).
-4. **Licensing & Supply-Chain Intellectual Property** (MIT codebase licensing, zero-dependency policy, open weights provenance).
-5. **Software Distribution & Update Governance** (Cryptographic release signing, rollback protection, centralized fallback policies).
+This register inventories technical constraints, identifies compliance gaps, and establishes an evidentiary roadmap for qualified legal counsel across five foundational pillars.
 
 ---
 
 ## 2. Pillar 1: Informed Consent & Resource Disclosure (CMP-001 / GOV-001)
 
 ### 2.1 Consumer Protection & Deceptive Workload Prohibition
-Under global consumer protection standards (e.g. FTC Section 5, EU Unfair Commercial Practices Directive), utilizing a consumer's device hardware (CPU, GPU, battery, network connection) without explicit, prominent, and informed consent constitutes deceptive and abusive conduct.
+Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) without clear, prior, and informed consent violates global consumer protection standards (e.g. FTC Act § 5, EU Unfair Commercial Practices Directive 2005/29/EC).
 
-### 2.2 Mandated Consent Principles
+### 2.2 Mandated Consent & Telemetry Principles
 1. **Voluntary Opt-In by Default:**
-   - Compute participation (worker mode) must be **disabled by default**.
-   - Activation must occur via a dedicated, unambiguous user interaction (e.g. an explicit toggle accompanied by clear explanatory text).
-2. **Prominent Resource Metering & Disclosure:**
-   - The user interface must transparently present real-time indicators of consumed resources: active compute duration, GPU memory allocation, battery impact, and cumulative network bandwidth uploaded/downloaded.
+   - Worker mode (compute/storage donation) must be **disabled by default**.
+   - Activation requires an unambiguous, affirmative user action accompanied by prominent disclosure of resource usage.
+2. **Actual Measured Metrics vs. Estimated / Restricted Telemetry:**
+   - The UI must distinguish verified runtime measurements from modeled estimates.
+   - **Directly Measured Metrics:** Wall-clock task execution time, local WebCrypto/WebGPU buffer allocations, and cumulative bytes transmitted/received over WebRTC data channels.
+   - **Restricted / Modeled Telemetry:** Browser standards restrict direct access to hardware wattmeters, GPU thermals, and battery levels (e.g., the W3C Battery Status API is deprecated or heavily restricted across modern browsers due to fingerprinting risks). Telemetry must clearly indicate where power or thermal impact is an approximation.
 3. **Immediate Unilateral Revocation:**
-   - The user must possess the continuous ability to revoke consent instantly. Toggling compute off must immediately halt job acceptance, suppress outbound result frames, and trigger cooperative GPU pipeline drain.
-4. **Guaranteed Non-Contributing Tier:**
-   - In accordance with `GOVERNANCE.md`, client communication and social browsing must never be made conditional upon donating compute or acting as a storage replica. A full "read-only / non-worker" client experience must be maintained.
-5. **Foreground Visibility Discipline:**
-   - Background processing without explicit native OS permissions violates user expectations. Synapse compute must pause or suspend when the browser tab transitions to `hidden`.
+   - Users must be able to toggle compute off at any time. Revocation must instantly halt job acceptance, suppress outbound result frames, and trigger cooperative execution drain via `device.queue.onSubmittedWorkDone()`.
+4. **Guaranteed Non-Contributing Client Tier:**
+   - In accordance with `GOVERNANCE.md`, full communication and reading capabilities must remain functional without donating compute or participating as a storage replica.
+5. **Foreground Visibility & Tab Lifecycle Discipline:**
+   - When a browser tab transitions to `document.hidden`, background task scheduling is subject to aggressive browser engine throttling. To respect user expectations and prevent hidden battery drain, compute tasks must suspend during background state. This is an engineering lifecycle control rather than a statutory mandate.
 
 ---
 
 ## 3. Pillar 2: Decentralized Content Safety & Intermediary Liability (SOC-001 / SOC-002)
 
-### 3.1 Intermediary Liability Spectrum
-Centralized platforms bear legal duties to moderate and remove illegal content upon notice. In a decentralized, local-first architecture:
-- **Holder Nodes (P2-05 Replicas):** Peer devices acting as offline replica stores (`tests/research/offline-replication-holder.mjs`) store opaque, recipient-encrypted binary blobs (`wire`). Holders possess no decryption keys, cannot inspect message plaintext, and cannot censor specific messages based on content.
-- **Common Carrier / Conduit Status:** Because holder nodes act as automated, untrusted data conduits without knowledge of or editorial control over payload content, they fall into conduit/caching exemptions under modern intermediary liability statutes (e.g. EU DSA Article 4, Section 230 conduit protections).
+### 3.1 Intermediary Liability Spectrum & Statutory Distinctions
+1. **EU Digital Services Act (Regulation (EU) 2022/2065):**
+   - The DSA establishes distinct conditional liability exemptions with specific statutory criteria:
+     - **Article 4 ("Mere Conduit"):** Applies where the service provider does not initiate transmission, select the receiver, or select/modify the transmitted information.
+     - **Article 5 ("Caching"):** Applies to automatic, intermediate, and temporary storage performed solely for the purpose of making subsequent transmission more efficient.
+     - **Article 6 ("Hosting"):** Applies to storage of information provided at the request of a recipient, conditional upon lack of actual knowledge of illegal content or expeditious removal upon obtaining notice.
+   - *Technical Reality:* Ciphertext storage does not automatically qualify a node as a conduit or cache. Intermediary status depends on specific technical functions, routing control, indexing, and jurisdiction.
+2. **US Section 230 vs. Common Carriage:**
+   - 47 U.S.C. § 230 provides statutory immunity for providers and users of interactive computer services from civil liability for third-party content.
+   - Section 230 immunity is legally distinct from common carrier status under Title II of the Communications Act (which enforces non-discrimination and universal service obligations). Synapse nodes must not be mischaracterized as statutory common carriers.
+3. **UK Online Safety Act 2023 (OSA):**
+   - The UK OSA imposes affirmative duties of care, risk assessments for illegal content, and child safety requirements on "user-to-user services". The extent to which decentralized peer-to-peer protocols fall within the scope of the OSA requires dedicated analysis by UK qualified counsel.
 
-### 3.2 Client-Side Safety & Local-First Moderation
-Because no central platform operator exists to police private peer communications, content safety must be enforced client-side at the recipient boundary:
-1. **Unilateral Blocking & Muting:** Recipients must be able to revoke contact authorization locally (`policy.withdrawn`), immediately dropping frames from blocked peers without leaking feedback.
-2. **Contact Admission Ledgers (`policy.admit`):** Default-deny admission prevents unsolicited spam and harassment; nodes only receive messages from pinned contacts.
-3. **Local Reporting & Evidence Preservation:** Users must be provided with tools to export signed message transcripts (including sender P-256 signatures and timestamps) to enable legal reporting to law enforcement or dispute resolution outside the protocol.
+### 3.2 Offline Replicas: Unverified Research Proposals vs. Verified Baseline
+- **Verified Baseline (`main` @ `3c72ca1`):** The repository contains direct peer-to-peer transport over single WebRTC channels (`src/transport/p1.mjs`) and Genesis DNA replication (`src/dna/replica.mjs`). It does **not** implement third-party message caching or offline encrypted message replication.
+- **Unverified Research Proposals (P2-05 / PR #65):** Concepts involving third-party "holder nodes" storing recipient-encrypted blobs (`tests/research/offline-replication-holder.mjs`) with strict time-to-live (TTL) limits (e.g. $\le 5$s) are **unverified experimental proposals under active research evaluation**. They do not represent verified baseline behavior of `main` and must not be cited as established legal safeguards.
+
+### 3.3 Client-Side Moderation & Local Evidence Export
+1. **Admission & Withdrawal Ledgers:**
+   - Default-deny admission (`policy.admit`) prevents unsolicited contact.
+   - Local withdrawal (`policy.withdrawn`) drops frames from unpinned or abusive peers.
+2. **Local Evidence Export & Cryptographic Attribution Limits:**
+   - Any feature allowing users to export signed transcripts for legal or law enforcement reporting must be explicit, user-initiated, minimal, and previewed.
+   - *Legal Limitation of Signatures:* A P-256 ECDSA digital signature proves mathematical attribution to a specific cryptographic private key; it does **not** prove physical human identity, authorship, or intent without verified out-of-band identity binding.
 
 ---
 
 ## 4. Pillar 3: Data Protection, GDPR & Activation Privacy (SEC-001)
 
-### 4.1 Personal Data Identification Under GDPR
-Under EU GDPR Article 4(1), "personal data" encompasses any information relating to an identified or identifiable natural person:
-- **Public Keys & Fingerprints:** Stable P-256 public keys and discovery fingerprints constitute pseudonymous personal data.
-- **IP Addresses:** Direct WebRTC peer connections inherently expose public IP addresses to the connecting counterparty.
+### 4.1 Personal Data Scope & Governance Roles Under GDPR
+Under EU/UK GDPR Article 4(1), "personal data" includes any information relating to an identified or identifiable natural person:
+- **Pseudonymous Identifiers:** P-256 public keys, peer IDs, and discovery fingerprints constitute pseudonymous personal data.
+- **Network Identifiers:** Direct WebRTC peer connections expose public IP addresses.
+- **Governance Roles:** The decentralized architecture requires formal determination of Data Controller vs. Data Processor roles across peer nodes, bootstrap seed operators, and TURN relay maintainers.
+- **Lawful Basis:** Lawful bases for processing (e.g. GDPR Art. 6(1)(b) contractual necessity vs. Art. 6(1)(a) explicit consent) must be established for connection negotiation and routing.
 
-### 4.2 Mitigations & Compliance Policies
-1. **WebRTC Metadata Disclosure Notice:**
-   - Users must be explicitly informed prior to connection that establishing peer-to-peer links discloses their network IP address to authenticated peers.
-   - For users requiring network anonymity, the architecture must support routing through authorized TURN relays or privacy-preserving proxies without requiring direct IP exposure.
-2. **Right to Erasure ("Right to be Forgotten"):**
-   - In decentralized networks, absolute global erasure is mathematically impossible once data is possessed by third-party peers.
-   - Compliance is achieved through:
-     - **Ephemeral Replicas with Strict TTLs:** Storage replicas enforce strict maximum lifetimes (e.g. $\le 5$ seconds in P2-05 research, bounded retention in production) after which rows are automatically ineligible and purged.
-     - **Cryptographic Erasure:** Deleting the local recipient private key renders all historical stored ciphertexts permanently unrecoverable.
-3. **Residual Inference Privacy Risks:**
-   - In distributed neural inference (Phase 3), intermediate activation vectors are transmitted over the network.
-   - As established in ADV-0001-Q1, raw prompts and embeddings must remain local. However, intermediate activations may remain vulnerable to reconstruction via auxiliary inversion models.
-   - **Policy:** Phase 3 must disclaim confidential computing, utilize synthetic benchmarks only, and require explicit disclosure before processing non-synthetic user text.
+### 4.2 WebRTC IP Address Disclosure & Network Relay Limits
+1. **Direct WebRTC Exposure:**
+   - Establishing a direct peer-to-peer WebRTC connection inherently exchanges ICE candidates, disclosing public and local IP addresses to the connecting peer.
+2. **TURN Relay Privacy Limitations:**
+   - Configuring clients for TURN-only transport (`iceTransportPolicy: 'relay'`) prevents disclosing the client's direct IP address to the peer.
+   - However, the TURN relay server operator still observes the connecting client's IP address, connection timestamps, and traffic volume. TURN does not provide complete network anonymity unless routed over an external anonymity network.
+
+### 4.3 Statutory Limits on the Right to Erasure (Article 17)
+- **Conditional Nature of Erasure:** As detailed in [UK ICO Guidance on the Right to Erasure](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure/), the right to erasure is conditional and subject to statutory exemptions.
+- **Limits of Cryptographic Deletion:** In peer-to-peer networks, cryptographic erasure (deleting a local private key or discarding local state) renders ciphertext held by third parties unreadable, but does **not** remove historical copies, cached plaintexts, recipient exports, or unencrypted logs held by other peers. Technical deletion must not be mischaracterized to users as an absolute global erasure guarantee.
+
+### 4.4 Residual Inference Privacy Risks (Phase 3 Compute)
+- Transmitting intermediate neural network activation vectors across untrusted peer nodes presents reconstruction risks via auxiliary model inversion attacks.
+- Synapse Phase 3 compute must explicitly disclaim confidential computing, utilize synthetic benchmark workloads during initial trials, and require explicit disclosure before processing personal data.
 
 ---
 
 ## 5. Pillar 4: Licensing & Intellectual Property Governance
 
-### 5.1 Codebase License (MIT)
-The Synapse repository is licensed under the permissive MIT License:
-- Grants rights to use, copy, modify, merge, publish, distribute, and sublicense without proprietary restrictions.
-- Includes standard warranty and liability disclaimers ("AS IS", WITHOUT WARRANTY OF ANY KIND).
+### 5.1 Repository License Status Audit (Critical Action Item)
+- **Repository Finding:** An inspection of the `main` branch (`3c72ca1`) reveals that **no `LICENSE` file currently exists** at the root of the repository (HTTP 404 / path absent).
+- **Remediation:** Project documentation and pull requests must not assert that the codebase is licensed under MIT until the repository owner formally commits an approved `LICENSE` file to `main`.
 
-### 5.2 Zero-Dependency Architecture as a Compliance Asset
-Synapse enforces a strict zero-dependency runtime standard (Node.js standard libraries, WebCrypto, standard WebAPIs):
-- **Elimination of Copyleft Contamination:** Eliminates risks of viral licenses (e.g. GPL-3.0, AGPL-3.0) entering production bundles through transitive npm dependencies.
-- **Supply-Chain Integrity:** Avoids compromised upstream packages, prototype pollution vulnerabilities, or unexpected telemetry trackers.
-
-### 5.3 Open Weights & Model Provenance
-Prior to adopting neural network weights for Phase 3/4 inference:
-1. Every candidate model must be audited for commercial usability and license compatibility (e.g. Apache-2.0, MIT, OpenRAIL, or Llama 3 Community License).
-2. Restrictive non-commercial-only models (e.g. CC-BY-NC) must be excluded from production distributions to ensure unencumbered developer reuse.
-3. Cryptographic SHA-256 hashes of model weights must be pinned in project manifests to prevent unauthorized model substitution or adversarial poisoning.
+### 5.2 Supply Chain Risk Beyond Zero Runtime Dependencies
+Synapse enforces a strict zero-dependency runtime standard (relying solely on standard WebAPIs and Node.js built-ins). While this eliminates runtime npm package supply-chain attacks and copyleft contamination, licensing and integrity risks persist across:
+1. **Development & CI Toolchain:** Node.js runtime, npm build scripts, GitHub Actions runner images, and GitHub-provided actions (e.g. `actions/checkout`, `actions/setup-node`).
+2. **Browser Execution Environment:** Browser WebGPU implementations, graphics driver stacks, and platform-specific shader compilers.
+3. **Model Weights, Tokenizers, and Vocabularies:** Machine learning model weights carry distinct intellectual property terms (e.g. Apache-2.0, OpenRAIL, Llama Community License). Open weights are not uniformly permissive; many impose non-commercial restrictions, commercial revenue thresholds, or acceptable use behavioral restrictions. Pinned SHA-256 digests and explicit license audits are mandatory for each model artifact.
 
 ---
 
 ## 6. Pillar 5: Software Distribution & Update Governance (OPS-001)
 
-### 6.1 Cryptographic Release Provenance
-In decentralized networks, malicious or hijacked update mechanisms represent a primary vector for mass compromise:
-1. **Genesis DNA & Signed Manifests:** All application updates and DNA manifests (`release.mjs`) must be signed by the project owner’s pinned root key.
-2. **Fail-Closed Verification:** Client nodes must independently verify the digital signature and content digest of every updated artifact before installation. Incompatible protocols, unpinned signers, or tampered bundles must fail closed without execution.
-3. **Rollback Protection:** Monotonically increasing version sequences must prevent downgrade attacks to previously known vulnerable releases.
+### 6.1 Cryptographic Release Provenance & ADR Alignment
+Software update distribution in a decentralized network is a critical security boundary:
+1. **ADR Alignment:** Release signing and rollback mechanisms must follow accepted Architectural Decision Records (ADRs).
+2. **Separation of Keys:** The long-term identity root key must be architecturally separated from operational release signing keys, CI automation keys, and recovery keys.
+3. **Fail-Closed Verification:** Client nodes must verify release signatures and content digests before applying updates. Invalid or unpinned updates must fail closed.
+4. **Rollback Protection:** Monotonically increasing version sequences must prevent downgrade attacks.
 
 ---
 
-## 7. Actionable Compliance Checklist for Project Owner
+## 7. Actionable Issue & Evidence Mapping Register
 
-Before transitioning Synapse from experimental laboratory research to any public pilot:
+The following register maps open legal and governance questions to required engineering evidence and the target qualified legal specialist before any public pilot or release:
 
-- [ ] **Privacy Notice:** Publish a comprehensive Privacy Notice detailing WebRTC IP exposure, pseudonymous public keys, and local storage usage.
-- [ ] **Terms of Use & Consumer Disclosures:** Document explicit Terms of Use outlining that compute participation is strictly voluntary and revocable.
-- [ ] **License Audit for Inference Models:** Ensure any embedded or recommended small open model carries an unencumbered commercial license.
-- [ ] **Human Legal Sign-Off:** Retain qualified external legal counsel to review local-first content liability and jurisdiction-specific consumer disclosures.
+| ID | Domain | Open Question / Risk | Required Engineering Evidence | Target Counsel / Specialist | Status |
+|:---|:---|:---|:---|:---|:---|
+| **REG-01** | Licensing | Repository lacks committed `LICENSE` file on `main`. | Commit canonical MIT `LICENSE` to `main`; audit repo headers. | IP & Open Source Counsel | **Open (Blocking)** |
+| **REG-02** | Consumer Protection | Uninformed resource consumption (battery/compute). | Benchmark opt-in UI flow, resource metering display, cooperative revocation test. | Consumer Protection Counsel | Ready for Review |
+| **REG-03** | Intermediary Liability | Application of EU DSA Arts. 4/5/6 and US § 230 to peer nodes. | Architecture spec detailing lack of node editorial control, routing topology, and admission ledgers. | EU Digital Regulation & US Internet Counsel | Open |
+| **REG-04** | UK Online Safety Act | Classification of P2P network under UK OSA user-to-user definitions. | Technical memo on decentralized direct messaging vs. hosted content discovery. | UK Online Safety Counsel | Open |
+| **REG-05** | Data Protection | GDPR controller/processor roles and WebRTC IP address disclosure. | WebRTC ICE candidate gathering spec, TURN relay configuration, user connection notice text. | EU/UK Data Protection Officer (DPO) | Open |
+| **REG-06** | Data Subject Rights | Practical limits of cryptographic erasure vs. GDPR Art. 17. | Documentation clarifying that cryptographic deletion affects local keys, not peer copies. | Privacy Counsel | Open |
+| **REG-07** | Model Licensing | Open-weights model license compatibility and acceptable use terms. | Pinned SHA-256 manifest and license text for each evaluated candidate model. | IP / AI Technology Counsel | Pending Model Selection |
+| **REG-08** | Release Signing | Root key separation and emergency recovery procedure. | Accepted ADR on Genesis DNA release signing and operational key rotation. | Security & Governance Counsel | Open |
 
 ---
 
