@@ -16,7 +16,7 @@ P1-09d candidate: root-signed scoped names and bounded volatile collision table,
 
 ## Developer quickstart
 
-From the repository root, use Node.js 22.15.1 or later with npm. There are no npm dependencies to install. The full Node suite and the discovery subset on this baseline require an `openssl` executable on `PATH` for the rendezvous TLS test. Use Python 3 for foundation validation and Chrome or Chromium for the browser checks.
+From the repository root, use Node.js 22.15.1 or later with npm. There are no npm dependencies to install. Node unit and integration tests (including `npm test` and `npm run test:discovery`) use the synthetic loopback TLS fixture and do not require an `openssl` executable on `PATH`. Use Python 3 for foundation validation and Chrome or Chromium for the browser checks. Note that an external `openssl` CLI remains required specifically for the two capability and provider-trust cases in the WebRTC browser reliability harness; do not assume repository-wide OpenSSL independence.
 
 ```sh
 npm test
@@ -25,9 +25,16 @@ npm run validate:foundation
 
 - `npm test` runs the Node test files listed in the [transport workflow](.github/workflows/transport.yml), including the identity suite. `test:identity`, `test:transport`, `test:discovery` and `test:dna` are focused subsets you can run with `npm run`.
 - `npm run validate:foundation` invokes `python` and expects it to be Python 3. If your system only exposes `python3` or `py -3`, run `python3 tools/validate_foundation.py` or `py -3 tools/validate_foundation.py` directly.
-- `npm run test:browser`, `npm run test:browser:reliability` and `npm run test:browser:dna` each run one browser harness: WebRTC smoke, WebRTC reliability, and DNA storage respectively. See the [browser smoke workflow](.github/workflows/browser-smoke.yml) and the [reliability workflow](.github/workflows/webrtc-reliability.yml) for their additional cases. The capability and provider trust cases in the reliability workflow also need OpenSSL.
+- `npm run test:browser`, `npm run test:browser:reliability` and `npm run test:browser:dna` each run one browser harness: WebRTC smoke, WebRTC reliability, and DNA storage respectively. See the [browser smoke workflow](.github/workflows/browser-smoke.yml) and the [reliability workflow](.github/workflows/webrtc-reliability.yml) for their additional cases. As noted above, the capability and provider trust cases in the reliability workflow require OpenSSL.
 
 If the browser harness cannot find Chrome or Chromium, set `CHROME_BIN` to the executable path. In PowerShell, for example, use `$env:CHROME_BIN = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` before running the browser command. In a POSIX shell, use `export CHROME_BIN=/path/to/chromium`.
+
+## Integration checkpoint — 2026-11-30
+Under explicit owner authorization, three collaborative advisory contributions were integrated into `main`:
+- **ADV-0001-A ([PR #57](https://github.com/Z23599848/Synapse/pull/57), merged `9625f2b`):** Synthetic loopback TLS X.509 fixture (`tests/support/tls-fixture.mjs`) replacing external `openssl` subprocesses for Node rendezvous mailbox tests, with immutable PEM exports, documented generator policy (`tools/generate_tls_fixture.py`), and negative TLS trust regressions (empty trust store and hostname mismatch). Passed 231/231 tests on Windows 11 without OpenSSL on `PATH`.
+- **ADV-0001-B ([PR #58](https://github.com/Z23599848/Synapse/pull/58), merged `40943f1`):** Bounded 4096-byte chunked base64 encoder with typed-array subclass defense in `src/identity/identity.mjs`, preserving call-stack limits and exact `base64url` output across views, chunk boundaries, and 1 MiB buffers. Passed 79/79 identity and 232/232 integration tests.
+- **ADV-0001-F ([PR #59](https://github.com/Z23599848/Synapse/pull/59), merged `f2aa395`):** Zero-dependency root `package.json` manifest specifying `engines.node >= 22.15.1`, test and validation script matrix, and developer quickstart.
+- **Integrated Baseline Verification:** Exact `main` head `f2aa395` verified 233/233 unit/integration tests passing (11.56s) and foundation metadata valid on Windows 11 with no OpenSSL on `PATH`; all six Linux CI workflows passed on push (Node v24.22.3). Two WebRTC browser reliability cases retain an OpenSSL CLI requirement; physical C2–C7 deferred and P1 gate remains open.
 
 ## Evidence checkpoint — 2026-11-29
 P1-09d exact head d2fccb25ff08c70388137d500522b5e7d6171922 passed 46/46 identity (46260173692), 170/170 integration (46260173755), six workflows and dedicated Chromium 46260173816; merged #44 (d07bcc1) after explicit owner authorization. Prior browser coverage omission at 00ee2db corrected baa426c. P1-09e.1 final reconciliation head ff18c587cb39c1b4c5515aabcdb5717524970903 passed 53/53 identity (46265883384), 177/177 integration (46265883376), six workflows and actual Chromium transport cases 46265883432 and 46265883369; merged #45 (db60682) under owner authorization. No independent acceptance, global revocation, name-based trust, physical migration, root-loss recovery or production acceptance. Physical C2–C7 deferred; P1 gate open.
