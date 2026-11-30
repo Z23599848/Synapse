@@ -41,3 +41,13 @@ node --test tests/research/offline-replication-reference.test.mjs tests/research
 ```
 
 38/38 passed, no skips or failures. The new six cases verify initial default denial, signed empty state, cutoff equality after reopen, idempotent replay, lower/conflicting sequence and cutoff rejection, wrong signer/scope, oversize, exact expiry, clock rollback, refresh, unseen withdrawal before expiry, and rejection of a corrupt or stale signed row restored without its sequence. This is a separate one-scope model with same-process reopen. It does not replace the holder policy, restore damaged storage, verify propagation or exercise a browser. The previous process restart and HPKE tests still execute as part of the combined run.
+
+## P2-05f local framing checkpoint
+
+Windows 11 / Node 22.15.1. Run:
+
+```sh
+node --test tests/research/offline-replication-reference.test.mjs tests/research/offline-replication-delivery.test.mjs tests/research/offline-replication-withdrawal.test.mjs tests/research/offline-replication-framing.test.mjs
+```
+
+44/44 passed, with zero failures or skips. The six new tests verify a byte-identical maximum-size round trip through the existing outer parser and SQLite holder, wrong local caller and rejected wire-supplied caller, size cap plus one, noncanonical encoding, duplicate fields and verb shape, outer session/sequence/size checks, and denial of substituted bytes without inserting a replica. The actual serialized put and get frames were 2,739 and 677 bytes for the test timestamps and sequence. This is a local parser/holder experiment. There is no registered discovery protocol, browser session, authenticated peer binding, or response encoding evidence.
