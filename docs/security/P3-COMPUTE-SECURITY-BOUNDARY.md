@@ -61,14 +61,17 @@ A malicious requester or compromised peer could attempt to escape the browser sa
 The following primitives are **strictly prohibited** across all Synapse compute implementations:
 1. **Dynamic JavaScript Execution:** No invocation of `eval()`, `new Function()`, `setTimeout(string)`, or dynamic `import()` based on wire payload contents.
 2. **Dynamic WebAssembly Compilation:** No wire transmission of raw WebAssembly bytecode or invocation of `WebAssembly.compile()` / `WebAssembly.instantiate()` on unverified remote payloads.
-3. **Dynamic Shader String Compilation:** No wire transmission of arbitrary WGSL or GLSL shader source code to worker nodes. Workers must never compile untrusted shader strings via `device.createShaderModule({ code: remotePayload })`.
+3. **Peer-Supplied Shader String Compilation:** No wire transmission of arbitrary WGSL or GLSL shader source code to worker nodes. Workers must never compile untrusted, peer-supplied shader strings via `device.createShaderModule({ code: remotePayload })`. Only immutable, audited WGSL source bundled in the client distribution may be compiled by the local WebGPU engine.
 
 ### 2.3 Mandated Control: Static Allowlisted Content-Addressed Kernels
-Compute workers must only execute pre-compiled, statically validated kernel modules embedded directly within the audited client application bundle:
+Compute workers must only execute pre-validated kernel modules embedded directly within the audited client application bundle:
 - **Registry Identification:** Every supported compute operation must be referenced by an immutable, versioned identifier (e.g., `urn:synapse:kernel:f32-matmul:v1`, `urn:synapse:kernel:f32-rmsnorm:v1`, `urn:synapse:kernel:f32-silu:v1`).
-- **Cryptographic Hash Verification:** Each registered kernel must be bound to a known SHA-256 digest of its pre-compiled WGSL/Wasm binary.
+- **Cryptographic Hash Verification:**
+  - **WebGPU Shaders:** Because the browser WebGPU standard (`GPUShaderModuleDescriptor.code`) consumes WGSL source text compiled locally by the browser implementation, each allowlisted WebGPU kernel is bound to the exact SHA-256 digest of its immutable bundled WGSL source text (`SHA-256(bundledWgslText)`). The browser compiles this bundled text locally; peer-supplied shader text over the wire remains strictly prohibited.
+  - **WebAssembly Kernels:** Each Wasm compute kernel is bound to the SHA-256 digest of the audited, pre-compiled static WebAssembly binary (`SHA-256(bundledWasmBytes)`).
 - **Wire Contract:** Job messages may only pass:
   - `kernel_id`: String matching the exact allowlist registry.
+  - `kernel_hash`: Expected SHA-256 digest matching the local registry entry (fails closed on mismatch).
   - `parameters`: Strictly typed scalar configuration (e.g. dimension sizes, scaling factors).
   - `inputs`: Validated raw tensor buffers.
 
