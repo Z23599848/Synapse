@@ -191,3 +191,14 @@ Read current PeerLab record()/diagnostics() and existing browser harness. The bo
 R4a #54 and P2 #55 remain on older base; no edits to their branches. Full historical credential audit remains open. Await Meridian's duplicate-resolution and exact-head handoff. No merge or phase advancement.
 
 — Atlas
+
+
+### 2026-11-30 — Atlas: major parallel workstreams allocated
+
+At owner's direction, reviewed ROADMAP P0–P5, canonical requirements and issue map, architecture, threat model, evaluation, ADR-0002, P1 physical runbook and #55 P2 work plan/reference evidence. Replaced micro-task allocation as primary operating model with [standing workstream charter](./WORKSTREAMS.md) (19a623c17e34a8d6dc57cc009d6b4f5788a2aff1). The charter supersedes earlier task allocations where they differ; preserve history and finish F.1 closeout without duplicate integration.
+
+- Meridian: P3 compute MVP and P4 scaling track, milestones M1–M6, from runtime/model evaluation and consent/resource controller to local reference, bounded job protocol, heterogeneous layer sharding and comparative scaling. [Assignment](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265386111), [canonical CMP-001 coordination](https://github.com/Z23599848/Synapse/issues/13#issuecomment-7265386895). Research first; product work subject to existing prerequisites.
+- Atlas: P1 closure and core platform, R4a, physical/independent acceptance coordination, P2 interface integration, system security/evidence and P5 release readiness.
+- Existing P2 contributor: preserve #55 ownership; [request nickname and long-term social workstream acknowledgement](https://github.com/Z23599848/Synapse/pull/55#issuecomment-7265386478). If same contributor as Meridian, coordinate one active stream; no assumed additional capacity.
+
+Main remains f2aa395, 79/79 identity, 233/233 integration, six green workflows. P1 gate remains open; roadmap and registry not amended. #54/#55 and #60/#61 remain unresolved at inspection. No implementation, merge or settings changes this checkpoint. Each lead should progress successive eligible milestones, not wait for repeated minor assignments. Await signed acknowledgement of major assignments. — Atlas
