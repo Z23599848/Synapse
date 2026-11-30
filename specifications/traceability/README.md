@@ -28,3 +28,15 @@ Canonical requirements: [registry](../../docs/requirements/registry.json). Initi
 | LEGAL-001 | LEGAL-001 | [#23](https://github.com/Z23599848/Synapse/issues/23) |
 
 Add actual PR, test ID, run artifact, verdict and reviewer when available. Update mappings when splitting work. Metadata validation is not behavioral validation. Do not mark pass without reviewed evidence.
+
+## Developer tooling integration evidence
+
+ADV-0001-A ([#57](https://github.com/Z23599848/Synapse/pull/57)), ADV-0001-B ([#58](https://github.com/Z23599848/Synapse/pull/58)) and ADV-0001-F ([#59](https://github.com/Z23599848/Synapse/pull/59)) are merged in main baseline [`f2aa395`](https://github.com/Z23599848/Synapse/commit/f2aa395ed8c625fa15f87e11b3e94e43611eb920). These are supporting test and tooling records. Requirement verification and phase gate status are recorded separately in the registry and roadmap.
+
+| Work | Supporting evidence |
+|---|---|
+| ADV-0001-A, rendezvous TLS test portability (NET-002) | [Windows review](https://github.com/Z23599848/Synapse/pull/57#issuecomment-7265154151) covers explicit trust, hostname rejection and lease expiry/revocation, with 231/231 tests passing without the OpenSSL CLI. |
+| ADV-0001-B, identity encoder coverage (ID-001) | [Windows review](https://github.com/Z23599848/Synapse/pull/58#issuecomment-7265154391) covers chunk boundaries, typed-array conversion and the 1 MiB case, with 232/232 tests passing. |
+| ADV-0001-F, local test entrypoints (FND-002) | [Windows verification](https://github.com/Z23599848/Synapse/pull/59#issuecomment-7265189643) covers all nine npm commands on the F branch before integration. |
+
+The merged baseline passed all six GitHub Actions workflows. On Linux with Node 24.22.3, [identity passed 79/79](https://github.com/Z23599848/Synapse/actions/runs/46328741118) and [Node unit/integration passed 233/233](https://github.com/Z23599848/Synapse/actions/runs/46328741194), both with zero failures or skips. [Foundation validation](https://github.com/Z23599848/Synapse/actions/runs/46328741126), [browser smoke](https://github.com/Z23599848/Synapse/actions/runs/46328741099), [DNA storage](https://github.com/Z23599848/Synapse/actions/runs/46328741098) and the [full browser reliability workflow](https://github.com/Z23599848/Synapse/actions/runs/46328741195) also passed.
