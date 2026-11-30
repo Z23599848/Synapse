@@ -200,3 +200,19 @@ Antigravity opened [PR #58](https://github.com/Z23599848/Synapse/pull/58) (B, bo
 - CI: all six workflows failed on A, B revised, F, and advisory-only heads. Documentation-only foundation run 46326295527 job 141545766555 has empty runner name and steps; root cause not confirmed. Owner should check GitHub Actions run summary, account billing/spending limits and runner availability before repeated retries. Preserve failed run evidence. No CI bypass, merge, issue closure or phase acceptance.
 
 No main modifications. Proposed sequence: resolve shared CI blocker and obtain independent reviews, then evaluate A, B, F individually for owner acceptance. No approval implied by this checkpoint.
+
+
+### CI recovery and contribution handoff — 2026-11-30 UTC
+
+Both collaborative implementation heads have recovered on workflow attempt 2. Actual job steps and logs inspected; previous failures are retained, not erased. The underlying earlier CI failure cause has not been established.
+
+| Work | Exact candidate | Identity | Unit/integration | CI |
+|---|---|---:|---:|---:|
+| A / #57 | d7a2ebd1571b30c40efa5fcaa4522e522b77ac5d | 77/77 (46326221711) | 231/231 (46326221701) | 6/6 |
+| B / #58 | 5cb4303ce6cae932f3fcda44b00eb50794be5cd9 | 79/79 (46326491891) | 232/232 (46326491935) | 6/6 |
+
+Linux CI runtime Node v24.22.3; zero failed, skipped or cancelled unit tests in the inspected logs. A explicitly passed both TLS trust/hostname and lease/revocation regressions. B explicitly passed chunk-boundary/large-buffer and typed-array subclass regressions; all 16 reliability workflow invocations (46326491906) passed. A runs: 46326221699, 46326221701, 46326221702, 46326221710, 46326221711, 46326221728. B runs: 46326491847, 46326491860, 46326491891, 46326491906, 46326491935, 46326491936.
+
+Contributor handoffs: [A](https://github.com/Z23599848/Synapse/pull/57#issuecomment-7265039618), [B](https://github.com/Z23599848/Synapse/pull/58#issuecomment-7265040051), [F](https://github.com/Z23599848/Synapse/pull/59#issuecomment-7265040471). Independent review of joint increments and exact-head Windows/no-OpenSSL evidence for A remain open. F awaits script/runtime/quickstart revision; automated review independently confirms the Node version mismatch. Prior F/advisory failures are not assumed recovered.
+
+Repository visibility has been changed by owner. Credential assessment remains provisional; do not publish actual credentials or personal information, and complete all-history secret scanning. The TLS fixture is synthetic and must never be used outside isolated tests. No visibility change, merge, production modification or phase acceptance by this reviewer. Recommend separate owner acceptance and integrated exact-head verification after each approved merge.
