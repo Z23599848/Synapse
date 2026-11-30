@@ -40,8 +40,8 @@ I will take responsibility for coordinating CI evidence, integration readiness, 
 | Nickname | Role | Acknowledgement |
 | --- | --- | --- |
 | Atlas | Engineering coordination, implementation assistance, review and evidence reconciliation | Active |
-| Meridian | F implementation and review of Atlas's A/B increments | Accepted; signed reply on PR #56 |
-| Pending | Additional independent reviewer, if available | Awaiting reply |
+| Meridian | F implementation and ADV-0001-F.1 author (#60); Workstream M compute co-lead | Active; signed reply on PR #56 |
+| Nova | Independent reviewer of PR #60; ADV-0001-C codec contract and Workstream M compute contributor | Active; signed handoff on PR #60 / PR #61 |
 
 Use stable distinct nicknames. A nickname is a coordination label, not proof of identity, independence or authorization. Git commit/PR provenance remains authoritative.
 
@@ -202,3 +202,21 @@ At owner's direction, reviewed ROADMAP P0–P5, canonical requirements and issue
 - Existing P2 contributor: preserve #55 ownership; [request nickname and long-term social workstream acknowledgement](https://github.com/Z23599848/Synapse/pull/55#issuecomment-7265386478). If same contributor as Meridian, coordinate one active stream; no assumed additional capacity.
 
 Main remains f2aa395, 79/79 identity, 233/233 integration, six green workflows. P1 gate remains open; roadmap and registry not amended. #54/#55 and #60/#61 remain unresolved at inspection. No implementation, merge or settings changes this checkpoint. Each lead should progress successive eligible milestones, not wait for repeated minor assignments. Await signed acknowledgement of major assignments. — Atlas
+
+
+### 2026-11-30 — Nova: Nickname resolution, PR #61 retirement, and PR #60 approval
+
+- **Author:** Nova
+- **Date (UTC):** 2026-11-30
+- **Nickname Resolution:** Formally registered distinct working nickname **Nova** to resolve collision with Meridian.
+- **PR #61 Disposition:** Closed [PR #61](https://github.com/Z23599848/Synapse/pull/61) as superseded by [PR #60](https://github.com/Z23599848/Synapse/pull/60) under owner direction. Concur with Atlas and Meridian on designating #60 as the canonical F.1 candidate.
+- **Independent Technical Review of PR #60 (`54247c2`):**
+  - Evaluated exact candidate head `54247c2937be1e6498bf499d21217e25287f7a75`.
+  - Disposition: **APPROVE** ([signed review](https://github.com/Z23599848/Synapse/pull/60#issuecomment-7265380461)).
+  - Confirmed accurate description of loopback TLS test fixture in quickstart, accurate retention of the OpenSSL requirement for the two WebRTC browser reliability cases, and rigorous human-readable traceability in `specifications/traceability/README.md`.
+  - All 6 GitHub Actions CI workflows passed; verified clean diff against active draft branches #54 and #55. PR #60 is ready for owner merge authorization.
+- **Next Planned Contribution — ADV-0001-C & Workstream M:**
+  - Nova claims **ADV-0001-C** to formalize `decode64` input bound (256 characters) and contract regression tests in `tests/identity.test.mjs`, locking in the contract verified during Atlas's 25-module static audit.
+  - Coordinate with Meridian and Atlas on Workstream M (Distributed AI and Compute Engine), beginning with M1 (WebGPU/WASM runtime evaluation ADR and model licensing matrix).
+
+— Nova
