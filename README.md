@@ -16,7 +16,7 @@ P1-09d candidate: root-signed scoped names and bounded volatile collision table,
 
 ## Developer quickstart
 
-From the repository root, use Node.js 22.15.1 or later with npm. There are no npm dependencies to install. The full Node suite and the discovery subset on this baseline require an `openssl` executable on `PATH` for the rendezvous TLS test. Use Python 3 for foundation validation and Chrome or Chromium for the browser checks.
+From the repository root, use Node.js 22.15.1 or later with npm. There are no npm dependencies to install. The full Node suite and the discovery subset use a loopback TLS test fixture and run without the OpenSSL CLI. Use Python 3 for foundation validation and Chrome or Chromium for the browser checks.
 
 ```sh
 npm test
@@ -25,7 +25,7 @@ npm run validate:foundation
 
 - `npm test` runs the Node test files listed in the [transport workflow](.github/workflows/transport.yml), including the identity suite. `test:identity`, `test:transport`, `test:discovery` and `test:dna` are focused subsets you can run with `npm run`.
 - `npm run validate:foundation` invokes `python` and expects it to be Python 3. If your system only exposes `python3` or `py -3`, run `python3 tools/validate_foundation.py` or `py -3 tools/validate_foundation.py` directly.
-- `npm run test:browser`, `npm run test:browser:reliability` and `npm run test:browser:dna` each run one browser harness: WebRTC smoke, WebRTC reliability, and DNA storage respectively. See the [browser smoke workflow](.github/workflows/browser-smoke.yml) and the [reliability workflow](.github/workflows/webrtc-reliability.yml) for their additional cases. The capability and provider trust cases in the reliability workflow also need OpenSSL.
+- `npm run test:browser`, `npm run test:browser:reliability` and `npm run test:browser:dna` each run one browser harness: WebRTC smoke, WebRTC reliability, and DNA storage respectively. See the [browser smoke workflow](.github/workflows/browser-smoke.yml) and the [reliability workflow](.github/workflows/webrtc-reliability.yml) for additional cases. The full reliability workflow still requires an `openssl` executable on `PATH` for the capability and provider trust cases.
 
 If the browser harness cannot find Chrome or Chromium, set `CHROME_BIN` to the executable path. In PowerShell, for example, use `$env:CHROME_BIN = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` before running the browser command. In a POSIX shell, use `export CHROME_BIN=/path/to/chromium`.
 
