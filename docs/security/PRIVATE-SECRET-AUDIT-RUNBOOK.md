@@ -69,7 +69,8 @@ Before executing a full repository audit or inspecting generated reports, verify
 
 #### Full History Scan (External Restricted Report):
 ```bash
-# Prepare external, restricted audit directory with owner-only access
+# Prepare external, restricted audit directory with owner-only access (umask 077)
+umask 077
 mkdir -p "$HOME/.synapse-audit/reports"
 chmod 700 "$HOME/.synapse-audit" "$HOME/.synapse-audit/reports"
 
@@ -89,12 +90,13 @@ gitleaks dir --source . -v --redact \
 
 ---
 
-### 3.2 Offline Scanning with TruffleHog (Pinned v3.88+)
+### 3.2 Offline Scanning with TruffleHog (Pinned v3.88.2)
 
 [TruffleHog](https://github.com/trufflesecurity/trufflehog) provides deep historical scanning with high-entropy detectors. For offline repository audits, **live credential verification MUST be disabled** (`--no-verification`) to prevent external network probes to provider endpoints:
 
 ```bash
 # Execute local-only, offline TruffleHog scan across git history
+umask 077
 trufflehog git "file://$PWD" --no-verification --json \
   > "$HOME/.synapse-audit/reports/trufflehog-history.json"
 ```
@@ -158,12 +160,13 @@ A comprehensive repository audit must evaluate all reachable git references acro
 
 ### Coverage Boundaries & Remote Limits
 - **Reachable vs. Remote Objects:** Standard git clones only transfer objects reachable from advertised refs. Remote reflogs, dangling/unreachable commits, GitHub backend caching layers, internal PR merge refs, and forks are NOT accessible via standard `git fetch`.
-- **Absence Guarantees:** Automated regex scanning and clean local results cannot mathematically prove the complete absence of secrets from unreachable remote objects or external clones. Maintainers must record explicit audit scope boundaries.
+- **Commit Count vs. Object Database:** The repository history comprises 669 commit objects (`git rev-list --all --count`) and 3,937 total reachable git objects (`git rev-list --all --objects --count` / `git count-objects -v`), including tree hierarchies, blobs, and annotated tags.
+- **Absence Guarantees & Heuristic Limits:** Automated pattern matching, regex scanning, and clean local metadata searches cannot mathematically prove the complete absence of secrets from unreachable remote objects, external forks, deleted historical blobs, encrypted archives, or custom-obfuscated keys. Maintainers must record explicit audit scope boundaries and environment details privately.
 
 ### Initial Historical Baseline Audit (Executed 2026-11-30 by Nova)
-- **Scope:** 669 total reachable commits (`git rev-list --all --count`) evaluated across all branches, tags, and stashes.
+- **Scope:** 669 reachable commits and 3,937 reachable objects evaluated across all branches, tags, and stashes in an isolated local workspace.
 - **Methods:** Metadata-only pattern searches for cloud API keys (`AIza`), PEM private key blocks (`BEGIN PRIVATE KEY`, `BEGIN EC PRIVATE KEY`, `BEGIN RSA PRIVATE KEY`), personal access tokens (`ghp_`, `github_pat_`), and generic credential assignment regexes (`-G "(password|secret|token|api_key|apikey)[[:space:]]*[:=]"`).
-- **Aggregate Findings:** 0 actual credentials, API tokens, or private keys detected in git history. Flagged pattern matches were exclusively verified synthetic loopback TLS fixtures (`tests/support/tls-fixture.mjs`), runbook documentation headers (`docs/security/PRIVATE-SECRET-AUDIT-RUNBOOK.md`), and authorized protocol capability tokens in tested test suites.
+- **Aggregate Findings:** 0 actual credentials, API tokens, or private keys detected in git history. Flagged pattern matches were exclusively verified synthetic loopback TLS fixtures (`tests/support/tls-fixture.mjs`), runbook documentation headers (`docs/security/PRIVATE-SECRET-AUDIT-RUNBOOK.md`), and authorized protocol capability tokens in tested test suites. Detailed triage counts and exact command environments are preserved privately.
 
 ---
 
@@ -198,13 +201,16 @@ git clone --bare https://github.com/Z23599848/Synapse.git synapse-scrub.git
 cd synapse-scrub.git
 
 # 2. Prepare replacement map in a private, restricted temporary file
-# Avoid predictable shared paths (e.g. /tmp/) and shell here-documents with literal secrets.
-# Create the map within a private directory (or RAM disk tmpfs) with 600 permissions:
+# Avoid predictable shared paths (e.g. /tmp/) and literal secret strings in shell arguments or history.
+# Create the map within a private directory (or RAM disk tmpfs) with umask 077 and 600 permissions:
+umask 077
 REPLACE_MAP=$(mktemp "$HOME/.synapse-audit/filter-map.XXXXXX")
 chmod 600 "$REPLACE_MAP"
 
-# Populate pattern replacement map securely without persisting to shell history:
-printf '%s===>%s\n' 'EXACT_COMPROMISED_PATTERN' 'REDACTED_SECRET' > "$REPLACE_MAP"
+# Open an interactive text editor to populate the replacement mapping directly
+# (avoids persisting literal secrets in shell history, process tables, or log files):
+${VISUAL:-${EDITOR:-nano}} "$REPLACE_MAP"
+# Enter pattern mapping: EXACT_COMPROMISED_PATTERN===>REDACTED_SECRET
 
 # 3. Execute git-filter-repo across all commits and refs
 git-filter-repo --replace-text "$REPLACE_MAP" --force
@@ -212,13 +218,18 @@ git-filter-repo --replace-text "$REPLACE_MAP" --force
 # 4. Remove replacement file
 rm -f "$REPLACE_MAP"
 
-# 5. Verify removal using metadata-only searches
-git log --all --name-only --oneline -S "REDACTED_SECRET"
+# 5. Rescan the rewritten bare repository with the full scanner suite and metadata searches
+# Do NOT merely check for the presence of the replacement string:
+gitleaks git --source . --log-opts="--all" -v --redact \
+  --report-path "$HOME/.synapse-audit/reports/post-scrub-gitleaks.json"
+trufflehog git "file://$PWD" --no-verification --json \
+  > "$HOME/.synapse-audit/reports/post-scrub-trufflehog.json"
+git log --all --name-only --oneline -S "EXACT_COMPROMISED_PATTERN"
 ```
 
 > [!NOTE]
 > **Storage Erasure Realism on Modern Filesystems & Solid-State Media:**
-> On modern flash memory (SSDs, NVMe drives) governed by wear-leveling flash controllers and on copy-on-write (CoW) filesystems (e.g., APFS, Btrfs, ZFS), userland file shredding utilities (such as `shred` or `srm`) CANNOT guarantee physical block-level erasure, because modified or overwritten blocks are allocated to new physical flash pages. Overwriting only prevents trivial filesystem-level undeletion. To achieve true non-volatile sanitization, use full-disk encryption (FDE) or perform secret scrubbing operations in a volatile RAM disk (`tmpfs`) that is completely erased upon unmounting.
+> On modern flash memory (SSDs, NVMe drives) governed by wear-leveling flash controllers and on copy-on-write (CoW) filesystems (e.g., APFS, Btrfs, ZFS), userland file shredding utilities (such as `shred` or `srm`) CANNOT guarantee physical block-level erasure, because modified or overwritten blocks are allocated to new physical flash pages. Overwriting only prevents trivial filesystem-level undeletion. While full-disk encryption (FDE) and volatile RAM disks (`tmpfs`) mitigate non-volatile disk persistence, they alone do not eliminate all residual exposure vectors (such as OS swap/pagefile traces, memory crash dumps, or editor crash-recovery buffers). Maintainers must treat incident handling as an owner-only, defense-in-depth workflow.
 
 ### Phase 5: Owner-Authorized Coordination & GitHub Support
 1. **Strict Prohibition on Agent Force-Pushes:** In accordance with `AGENTS.md`, autonomous agents and contributors are **strictly prohibited** from performing force-pushes (`git push --force`) or altering remote repository settings. Only the repository owner (`Z23599848`) is authorized to rewrite remote branches.
