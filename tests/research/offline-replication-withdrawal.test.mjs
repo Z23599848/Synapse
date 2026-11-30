@@ -5,7 +5,7 @@ import { closeSync, mkdtempSync, openSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fingerprint } from "./offline-replication-holder.mjs";
+import { digest, fingerprint, grantBytes, openHolder } from "./offline-replication-holder.mjs";
 
 // Isolated policy option. Neither holder behavior nor a wire contract is changed.
 const domain = "synapse/research/p2-05/withdrawal-snapshot/v1";
@@ -75,7 +75,7 @@ function openLedger(path, scope, recipientKey, clock, { provision = false } = {}
         !verify("sha256", Buffer.from(JSON.stringify(body)), signOptions(recipientKey), sig)) {
       throw Error("snapshot signature");
     }
-    return { wire, seq, issued, expires, through };
+    return { signedBody: JSON.stringify(body), seq, issued, expires, through };
   }
   function stored() {
     const row = db.prepare(`
@@ -101,7 +101,7 @@ function openLedger(path, scope, recipientKey, clock, { provision = false } = {}
         if (readHigh() !== current) throw Error("withdrawal clock changed");
         const old = stored();
         if (old) {
-          if (candidate.wire === old.wire) return "unchanged";
+          if (candidate.signedBody === old.signedBody) return "unchanged";
           if (candidate.seq <= old.seq || candidate.issued < old.issued ||
               (old.through !== null && (candidate.through === null || candidate.through < old.through))) {
             throw Error("snapshot rollback or conflict");
@@ -136,7 +136,8 @@ function fixture(t) {
   t.after(() => { ledger?.close(); rmSync(dir, { recursive: true, force: true }); });
   ledger = openLedger(path, scope, keys.publicKey, () => now, { provision: true });
   return {
-    path, scope, get ledger() { return ledger; },
+    path, scope, recipientKey: keys.publicKey, get ledger() { return ledger; },
+    signGrant: grant => sign("sha256", grantBytes(grant), signOptions(keys.privateKey)),
     tick: time => { now = time; },
     reopen() {
       ledger.close();
@@ -220,4 +221,137 @@ test("unseen withdrawal is possible while held state is fresh; corrupt state can
   const replaced = new DatabaseSync(f.path);
   try { replaced.prepare("UPDATE ledger SET snapshot=?").run(original); } finally { replaced.close(); }
   assert.throws(() => f.ledger.allowsIssuedAt(1_000), /state corrupt/);
+});
+
+test("valid re-signing of the same body is idempotent; a bad signature never is", t => {
+  const f = fixture(t);
+  const first = f.snapshot({ through: 950 });
+  const resigned = f.snapshot({ through: 950 });
+  assert.notEqual(resigned, first);
+  assert.equal(f.ledger.install(first), "installed");
+  assert.equal(f.ledger.install(resigned), "unchanged");
+  assert.throws(() => f.ledger.install(f.snapshot({ through: 950, otherKey: true })), /signature/);
+  assert.throws(() => f.ledger.install(f.snapshot({ through: 951 })), /rollback or conflict/);
+  assert.equal(f.ledger.allowsIssuedAt(950), false);
+});
+
+function policyHarness(t, mode) {
+  const f = fixture(t);
+  const [network, holderPin, recipient] = f.scope;
+  const dir = mkdtempSync(join(tmpdir(), "synapse-p2-policy-holder-"));
+  const wire = Buffer.from("synthetic encrypted fixture bytes");
+  const sender = Buffer.alloc(32, 4).toString("base64url");
+  const grant = {
+    network, holder: holderPin, sender, recipient, id: Buffer.alloc(16, 5).toString("base64url"),
+    digest: digest(wire), issued: 1_000, expires: 3_000,
+  };
+  const signature = f.signGrant(grant);
+  const decisions = [];
+  let time = 1_100, localWithdrawal = false, admissionCheck = () => {};
+  const holder = openHolder(join(dir, "replica.sqlite"), {
+    network, holder: holderPin, recipients: new Map([[recipient, f.recipientKey]]),
+  }, {
+    clock: () => time, admit: operation => { admissionCheck(operation); return true; }, allow: () => true,
+    withdrawn: (_recipient, activeGrant) => {
+      try {
+        const denied = mode === "snapshot" ? !f.ledger.allowsIssuedAt(activeGrant.issued) : localWithdrawal;
+        decisions.push(denied ? "known-withdrawal" : "allowed");
+        return denied;
+      } catch {
+        decisions.push("policy-unavailable");
+        return true;
+      }
+    },
+    global: { objects: 1, bytes: 256 }, recipient: { objects: 1, bytes: 256 },
+  }, { provision: true });
+  t.after(() => { holder.close(); rmSync(dir, { recursive: true, force: true }); });
+  function publicResult(effect) {
+    try { return { ok: true, value: effect() }; } catch { return { ok: false, status: "unavailable" }; }
+  }
+  return {
+    f, wire, holder, decisions,
+    setTime(value) { time = value; f.tick(value); },
+    localWithdrawal: () => { localWithdrawal = true; },
+    beforeCheck(fn) { admissionCheck = fn; },
+    put: beforeCommit => publicResult(() => holder.put(sender, grant, signature, wire, beforeCommit)),
+    get: (asSender = false) => publicResult(() => holder.get(asSender ? sender : recipient, grant, signature)),
+  };
+}
+
+test("both local policy modes read live bytes; only snapshot mode requires current signed state", t => {
+  const control = policyHarness(t, "control");
+  const candidate = policyHarness(t, "snapshot");
+  assert.equal(control.put().ok, true);
+  assert.deepEqual(candidate.put(), { ok: false, status: "unavailable" });
+  assert.equal(candidate.decisions.at(-1), "policy-unavailable");
+  candidate.f.ledger.install(candidate.f.snapshot());
+  assert.equal(candidate.put().ok, true);
+  assert.deepEqual(candidate.get().value, candidate.wire);
+  control.setTime(2_000);
+  candidate.setTime(2_000);
+  assert.deepEqual(control.get().value, control.wire);
+  assert.deepEqual(candidate.get(), { ok: false, status: "unavailable" });
+  assert.equal(candidate.decisions.at(-1), "policy-unavailable");
+  const policyChecks = candidate.decisions.length;
+  assert.deepEqual(candidate.get(true), { ok: false, status: "unavailable" });
+  assert.equal(candidate.decisions.length, policyChecks, "wrong role never queries policy");
+});
+
+test("candidate checks snapshot freshness at commit and withdrawal again before byte release", t => {
+  const committing = policyHarness(t, "snapshot");
+  committing.f.ledger.install(committing.f.snapshot());
+  assert.deepEqual(committing.put(() => committing.setTime(2_000)), { ok: false, status: "unavailable" });
+  assert.equal(committing.holder.stats().objects, 0);
+  assert.equal(committing.decisions.at(-1), "policy-unavailable");
+
+  const releasing = policyHarness(t, "snapshot");
+  releasing.f.ledger.install(releasing.f.snapshot());
+  assert.equal(releasing.put().ok, true);
+  const withdrawal = releasing.f.snapshot({ seq: 2, issued: 1_100, through: 1_000 });
+  let checks = 0;
+  releasing.beforeCheck(operation => {
+    if (operation === "get" && ++checks === 2) releasing.f.ledger.install(withdrawal);
+  });
+  assert.deepEqual(releasing.get(), { ok: false, status: "unavailable" });
+  assert.deepEqual(releasing.decisions.slice(-2), ["allowed", "known-withdrawal"]);
+  assert.equal(releasing.holder.stats().objects, 1);
+
+  const expiring = policyHarness(t, "snapshot");
+  expiring.f.ledger.install(expiring.f.snapshot());
+  assert.equal(expiring.put().ok, true);
+  let expiryChecks = 0;
+  expiring.beforeCheck(operation => {
+    if (operation === "get" && ++expiryChecks === 2) expiring.setTime(2_000);
+  });
+  assert.deepEqual(expiring.get(), { ok: false, status: "unavailable" });
+  assert.deepEqual(expiring.decisions.slice(-2), ["allowed", "policy-unavailable"]);
+});
+
+test("clock skew at snapshot issuance and local withdrawal in the control are explicit", t => {
+  const candidate = policyHarness(t, "snapshot");
+  // Issuer clock is 100 ms ahead. Holder cannot use the issued state yet.
+  const ahead = candidate.f.snapshot({ issued: 1_200, expires: 2_200 });
+  assert.throws(() => candidate.f.ledger.install(ahead), /future/);
+  candidate.setTime(1_200);
+  assert.equal(candidate.f.ledger.install(ahead), "installed");
+  assert.equal(candidate.put().ok, true);
+
+  const control = policyHarness(t, "control");
+  assert.equal(control.put().ok, true);
+  let checks = 0;
+  control.beforeCheck(operation => {
+    if (operation === "get" && ++checks === 2) control.localWithdrawal();
+  });
+  assert.deepEqual(control.get(), { ok: false, status: "unavailable" });
+  assert.deepEqual(control.decisions.slice(-2), ["allowed", "known-withdrawal"]);
+});
+
+test("maximum-width snapshot has a measured cap and a separate provisioning budget", t => {
+  const f = fixture(t);
+  const expires = Number.MAX_SAFE_INTEGER;
+  const wire = f.snapshot({ seq: expires, issued: expires - 5_000, expires, through: expires - 5_000 });
+  const bytes = Buffer.byteLength(wire);
+  assert.ok(bytes <= maxSnapshotBytes);
+  assert.equal(JSON.parse(wire)[1].length, 86);
+  t.diagnostic(`snapshot ${bytes} bytes (standalone cap ${maxSnapshotBytes}); not bundled into replica frame`);
 });

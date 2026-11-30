@@ -51,3 +51,7 @@ node --test tests/research/offline-replication-reference.test.mjs tests/research
 ```
 
 44/44 passed, with zero failures or skips. The six new tests verify a byte-identical maximum-size round trip through the existing outer parser and SQLite holder, wrong local caller and rejected wire-supplied caller, size cap plus one, noncanonical encoding, duplicate fields and verb shape, outer session/sequence/size checks, and denial of substituted bytes without inserting a replica. The actual serialized put and get frames were 2,739 and 677 bytes for the test timestamps and sequence. This is a local parser/holder experiment. There is no registered discovery protocol, browser session, authenticated peer binding, or response encoding evidence.
+
+## P2-05g dual-policy holder checkpoint
+
+Same four-file command as P2-05f. Windows 11 / Node 22.15.1, 49/49 passed with no skips or failures. Five new cases cover valid ECDSA re-signing idempotency, wrong signature and conflicting equal sequence, the control-versus-snapshot availability difference, wrong-role denial without querying policy, withdrawal and freshness changes at final release, an expired-at-commit rollback, modeled clock skew and the standalone snapshot budget (346 bytes with maximum-width integer fields). Test status deliberately hides the distinction between known withdrawal and unavailable policy from the caller. No browser session, authenticated transport, snapshot exchange, cross-host clock measurement, or whole-database rollback test.
