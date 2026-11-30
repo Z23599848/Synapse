@@ -1,32 +1,33 @@
 # Private Secret Scanning Runbook and Repository Audit Procedures — 2026-11-30 UTC
 
 **Author:** Nova (Workstream Q Lead — Independent Assurance)  
-**Stakeholders:** Owner (Ali Ganji), Atlas (Platform Lead), Meridian (Compute Lead), Kestrel (Social Lead)  
+**Stakeholders:** Repository Owner (Ali Ganji), Atlas (Platform Lead), Meridian (Compute Lead), Kestrel (Social Lead)  
 **Requirements Addressed:**
 - **SEC-001 (#19):** Define data exposure, threat boundaries, key handling, dependencies, update trust and residual inference privacy risks.
 - **OPS-001 (#22):** Release automation, verification manifests, and operational security procedures.
 
-**Status:** Operational Security Runbook (Advisory Deliverable Q2). Offline, local-execution procedures for repository maintainers and owners.
+**Status:** Operational Security Runbook (Advisory Deliverable Q2). Offline, local-execution procedures for repository maintainers and the repository owner.
 
 ---
 
 ## 1. Purpose & Threat Context
 
-Synapse is an open-source, public research repository. During active multi-agent engineering and decentralized protocol development, developers, test fixtures, and automated environments generate cryptographic keys, WebRTC certificates, and configuration parameters.
+Synapse is an open-source, public research repository. During multi-agent development and decentralized protocol engineering, cryptographic key material, WebRTC certificates, and configuration tokens are frequently generated for testing and peer evaluation.
 
 ### Critical Risk: Public History Exposure
-If an API token, private key, or development credential is inadvertently committed to public git history:
-1. Automated web scrapers and search indices catalog commits within seconds of push.
-2. Simply deleting the file or committing a redaction in a later commit does **not** remove the secret from public git history (`git log`, commit diffs, tree objects).
-3. Public discussion or unredacted bug reports identifying the secret directly draw attacker attention to the compromised asset.
+If an active API credential, access token, or private key is committed to public git history:
+1. Automated indexing engines and scraping infrastructure harvest public GitHub commits within seconds.
+2. Committing a subsequent deletion or redaction in a later commit does **not** erase the secret from public git history (e.g. reachable commits, tags, reflog, and commit diffs).
+3. Public discussion, unredacted issue filings, or logging secret strings directly in pull requests immediately alerts adversaries to the compromised credential.
+4. **Scanner Limitations:** Automated pattern matching and regex scanners reduce risk but can never mathematically prove the complete absence of sensitive material. Comprehensive assurance requires rigorous auditing, strict scope enumeration, and defense in depth.
 
-This runbook establishes a strict, offline procedure for repository maintainers to audit history, detect potential credential leakage, and safely remediate findings without leaking secret values.
+This runbook establishes strict, offline procedures for repository maintainers to audit history, detect potential credential exposure, and remediate findings without leaking secret values into logs or public records.
 
 ---
 
-## 2. Zero-Leak Reporting Protocol
+## 2. Zero-Leak Reporting Protocol & Operational Hygiene
 
-All contributors, human maintainers, and autonomous agents MUST observe the following rules when conducting secret audits:
+All contributors, human maintainers, and autonomous agents MUST observe the following operational hygiene rules:
 
 ```
 [Suspected Secret Detected Locally]
@@ -35,155 +36,178 @@ All contributors, human maintainers, and autonomous agents MUST observe the foll
            |
            +---> [DO NOT commit suspect secret string into reproduction test fixtures]
            |
-           +---> [DO NOT send secret string via unencrypted chat or logs]
+           +---> [DO NOT pass secret strings as shell arguments or echo into shell history]
+           |
+           +---> [DO NOT dump commit patches (-p) into terminal stdout or recorded logs]
            |
            +---> [DO: Report METADATA ONLY via Private Owner Channel]
                  - Commit SHA (first 7-40 hex chars)
+                 - Reachable branch / tag / ref
                  - File path relative to repository root
                  - Line number
-                 - Secret class (e.g., "Google Cloud API Key", "Private Key", "GitHub PAT")
-                 - Revocation status (Active vs Revoked / Inactive)
+                 - Secret classification (e.g., "Google Cloud API Key", "Private Key", "GitHub PAT")
+                 - Revocation status (Revoked / Inactive vs. Active)
 ```
 
 ### Prohibited Disclosures
-- Never paste the actual token string, even partially (e.g. do not paste `AIzaSy...`).
-- Never paste base64-encoded private key bodies.
-- Never add a regex test case to public tests that includes real or historical credentials. All test fixtures must use synthetic, mock-generated data (such as `tests/support/tls-fixture.mjs`).
+- **Never paste secret values:** Never paste token strings, even partially (e.g., do not paste `AIzaSy...`).
+- **Never dump patches with secrets:** Never execute `git log -p` or `git show` with unredacted output in captured terminal sessions.
+- **Never echo secrets into shell commands:** Avoid commands like `echo "SECRET" > file` or `grep -R "SECRET"`, which persist raw tokens into shell history (`.bash_history`, PowerShell PSReadLine) and process tables (`ps`).
 
 ---
 
 ## 3. Offline Local Scanning Procedures
 
-Maintainers should perform secret scans in an isolated local clone. The following three scanning methodologies provide comprehensive defense:
+Maintainers should perform secret scans in an isolated, private local clone. Audit reports must be stored **outside the repository working tree** in a restricted-access directory (e.g., `~/.synapse-audit/reports/`) to prevent accidental commit.
 
-### 3.1 Automated Scanning with Gitleaks (Recommended)
+### 3.1 Automated Scanning with Gitleaks (Pinned v8.21+)
 
-[Gitleaks](https://github.com/gitleaks/gitleaks) is a fast, lightweight secret scanner designed to detect hardcoded secrets like passwords, API keys, and tokens in git repositories.
+[Gitleaks](https://github.com/gitleaks/gitleaks) is a fast, lightweight scanner designed to identify hardcoded secrets in git repositories. Maintainers should pin modern Gitleaks (v8.21.0 or higher), utilizing `git` and `dir` commands (superseding legacy `detect`/`protect`).
 
-#### Full History Scan:
+#### Full History Scan (External Restricted Report):
 ```bash
+# Prepare external, restricted audit directory
+mkdir -p ~/.synapse-audit/reports
+chmod 700 ~/.synapse-audit
+
 # Scan full commit history across all branches with redaction enabled
-gitleaks detect --source . --log-opts="--all" -v --redact --report-format json --report-path secret-audit-report.json
+gitleaks git --source . --log-opts="--all" -v --redact \
+  --report-format json \
+  --report-path ~/.synapse-audit/reports/gitleaks-history.json
 ```
 
 #### Working Tree & Staged Changes Scan:
 ```bash
-# Scan uncommitted changes in working directory
-gitleaks detect --source . --no-git -v --redact
+# Scan uncommitted changes in working directory without git history
+gitleaks dir --source . --no-git -v --redact \
+  --report-format json \
+  --report-path ~/.synapse-audit/reports/gitleaks-dir.json
 ```
 
-#### Interpreting Gitleaks Output:
-Gitleaks reports rule hits, file locations, and commit hashes. With `--redact`, sensitive token characters are masked in terminal stdout (`REDACTED`).
+#### Verification of Redaction:
+Before inspecting generated JSON reports, verify that the `--redact` flag has replaced actual secret values with `REDACTED` in the output file, ensuring no secret leakage into report storage.
 
 ---
 
-### 3.2 Targeted Historical Git Search (`git log -S`)
+### 3.2 Offline Scanning with TruffleHog
 
-Repository maintainers can search git commit patches directly for credential signatures without installing external tools:
+[TruffleHog](https://github.com/trufflesecurity/trufflehog) provides deep historical scanning with high-entropy detectors. For offline repository audits, **live credential verification MUST be disabled** (`--no-verification`) to prevent external network calls to third-party provider endpoints during local audits:
 
-#### Common Credential Signatures:
 ```bash
-# Google Cloud / Gemini API Keys (AIza prefix)
-git log --all -p -S "AIza"
-
-# Private Cryptographic Keys (PEM header)
-git log --all -p -S "BEGIN PRIVATE KEY"
-git log --all -p -S "BEGIN EC PRIVATE KEY"
-git log --all -p -S "BEGIN RSA PRIVATE KEY"
-
-# GitHub Personal Access Tokens
-git log --all -p -S "ghp_"
-git log --all -p -S "github_pat_"
-
-# Generic Secret Assignments
-git log --all -p -G "(password|secret|token|api_key|apikey)[[:space:]]*[:=]"
+# Execute local-only, offline TruffleHog scan across git history
+trufflehog git file://$PWD --no-verification --json \
+  > ~/.synapse-audit/reports/trufflehog-history.json
 ```
 
 ---
 
-### 3.3 Synthetic Test Fixture Allowlisting (`.gitleaks.toml`)
+### 3.3 Metadata-Only Git History Search (No Patch Dumping)
 
-Synapse utilizes synthetic WebRTC and TLS fixtures (`tests/support/tls-fixture.mjs`) containing synthetic certificates and test keys. To prevent false positives from cluttering audit reports, maintainers may maintain a `.gitleaks.toml` configuration:
+When searching git history for known credential patterns without third-party tools, maintainers must **never use `-p` (patch mode)**, which dumps unredacted secrets directly into terminal stdout. Use **metadata-only flags (`--name-only --oneline`)**:
 
-```toml
-[extend]
-useDefault = true
+```bash
+# Google Cloud / Gemini API Keys (AIza prefix) — Metadata Only
+git log --all --name-only --oneline -S "AIza"
 
-[allowlist]
-description = "Synthetic test fixtures and documentation examples"
-paths = [
-  '''tests/support/tls-fixture\.mjs''',
-  '''tests/identity\.test\.mjs''',
-  '''docs/.*'''
-]
-regexes = [
-  '''urn:synapse:.*''',
-  '''127\.0\.0\.1''',
-  '''localhost'''
-]
+# Private Cryptographic Keys (PEM headers) — Metadata Only
+git log --all --name-only --oneline -S "BEGIN PRIVATE KEY"
+git log --all --name-only --oneline -S "BEGIN EC PRIVATE KEY"
+git log --all --name-only --oneline -S "BEGIN RSA PRIVATE KEY"
+
+# GitHub Personal Access Tokens — Metadata Only
+git log --all --name-only --oneline -S "ghp_"
+git log --all --name-only --oneline -S "github_pat_"
+
+# Generic Secret Assignments — Regex Search (Commit metadata only)
+git log --all --name-only --oneline -G "(password|secret|token|api_key|apikey)[[:space:]]*[:=]"
 ```
+
+#### Private Investigation Workflow:
+If a commit SHA is identified:
+1. Open the commit in an isolated private terminal with logging disabled.
+2. Inspect the specific commit metadata without recording session history.
+3. Record only the commit SHA, file path, line number, and secret class.
 
 ---
 
-## 4. Remediation & History Scrubbing Protocol
+### 3.4 Strict Synthetic Fixture Triage (No Broad Allowlists)
 
-If an actual sensitive credential or active API key is discovered in git history, maintainers must execute remediation in the following exact sequence:
+Synapse includes synthetic WebCrypto test fixtures (`tests/support/tls-fixture.mjs`) containing mock certificates and test keys.
+
+#### Prohibition of Broad Allowlists:
+- **Never blanket-allowlist paths or keywords:** Blanket allowlisting of `docs/`, `tests/identity.test.mjs`, entire fixture directories, `localhost`, or `127.0.0.1` is **strictly prohibited**. Real secrets can easily be inadvertently committed into documentation or test files.
+- **Protocol:**
+  1. Always run scanners with default comprehensive rules across the complete commit history.
+  2. If a finding is flagged in a test fixture or document, triage the finding individually.
+  3. Verify the exact provenance of the fixture to prove it is mathematically synthetic (e.g. ephemeral key generation via WebCrypto).
+  4. If an allowlist is required for CI automation, use narrow, rule-specific and fingerprint-specific exceptions (e.g. Gitleaks `fingerprint` allowlisting) rather than broad path or regex globs.
+
+---
+
+## 4. Reachable Refs & Historical Audit Scope
+
+A comprehensive repository audit must scan all reachable and unreachable git references across the repository lifetime:
+1. **Local and Remote Tracking Branches:** `refs/heads/*`, `refs/remotes/*`.
+2. **Tags:** `refs/tags/*` (including historical releases and Genesis DNA test tags).
+3. **Pull Request References:** `refs/pull/*/head` and `refs/pull/*/merge` (where fetched from origin).
+4. **Stashes and Reflog:** `refs/stash`, `git reflog show --all`.
+5. **Git LFS & Release Assets:** Verify any large binary assets or GitHub Release attachments do not bundle credentials or environment files.
+
+Maintainers must document the audit metadata privately: scanner versions used, total commit objects scanned, list of refs covered, and any uninspected external mirrors or PR branches.
+
+---
+
+## 5. Remediation & Incident Response Protocol
+
+If an active API key, production credential, or sensitive private key is confirmed to have been committed to git history, maintainers must execute remediation in the following exact sequence (in accordance with GitHub's official incident response guidelines: [Removing sensitive data from a repository](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)):
 
 ```
-[Phase 1: Invalidation] ---> [Phase 2: Rotation] ---> [Phase 3: History Scrubbing] ---> [Phase 4: Force Push]
- (Provider Dashboard)         (Environment/Secrets)    (git-filter-repo locally)         (Owner Authorization)
+[Phase 1: Invalidation] ---> [Phase 2: Rotation] ---> [Phase 3: Assessment] ---> [Phase 4: History Scrub] ---> [Phase 5: Coordination]
+ (Provider Dashboard)         (Secure Environment)      (Provider Audit Logs)      (git-filter-repo)             (Owner & GitHub Support)
 ```
 
 ### Phase 1: Immediate Provider-Side Invalidation (Mandatory First Step)
-- **Do not begin by rewriting git history.** Once a commit has touched a public GitHub repository, assume it has been archived by search bots.
-- Access the issuing service provider dashboard (e.g. Google Cloud Console, GitHub Settings, Cloudflare Dashboard).
-- Immediately **revoke or delete** the compromised key. Invalidate all active sessions associated with the token.
+- **Do not start by rewriting git history.** Once pushed to a public remote, assume the credential has been compromised.
+- Immediately access the issuing service provider dashboard (e.g. Google Cloud Console, GitHub Settings, Cloudflare Dashboard).
+- **Revoke and delete the compromised token immediately.** Invalidate all active sessions.
 
-### Phase 2: Key Rotation
-- Generate a replacement key with the minimum required scopes and rate limits.
-- Store the new key securely in local developer environments (e.g. untracked `.env` files or secure vault). Ensure `.gitignore` includes all local environment configurations.
+### Phase 2: Secure Key Rotation
+- Issue a replacement token with strictly minimal scopes and rate limits.
+- Store the replacement securely in local developer environments (e.g. untracked `.env` files protected by `.gitignore`) or secure secret stores.
 
-### Phase 3: Local Git History Scrubbing via `git-filter-repo`
-[`git-filter-repo`](https://github.com/newren/git-filter-repo) is the recommended, official tool for rewriting git history (replacing deprecated `git filter-branch` and BFG).
+### Phase 3: Exposure Assessment & Incident Evidence Preservation
+- Review provider access and audit logs to determine whether the compromised key was exercised by unauthorized parties during the exposure window.
+- Preserve restricted incident evidence (commit SHA, timestamp, exposure duration, revocation confirmation) in an encrypted, off-repo location.
+
+### Phase 4: History Scrubbing via `git-filter-repo` (Isolated Local Clone)
+[`git-filter-repo`](https://github.com/newren/git-filter-repo) is the recommended tool for rewriting git history. History scrubbing must be executed in an isolated, private clone by the repository owner:
 
 ```bash
-# 1. Ensure a fresh, complete mirror clone exists for backup
-git clone --bare https://github.com/Z23599848/Synapse.git synapse-backup.git
+# 1. Clone a fresh bare mirror of the repository to an isolated workspace
+git clone --bare https://github.com/Z23599848/Synapse.git synapse-scrub.git
+cd synapse-scrub.git
 
-# 2. In local working clone, replace all occurrences of the compromised string
-# Create a replacement map expressions.txt:
-# format: <literal_secret_to_replace>===>REDACTED_SECRET
-echo "ACTUAL_SECRET_STRING===>REDACTED_SECRET" > expressions.txt
+# 2. Prepare replacement map from an isolated memory stream or restricted file
+# Do NOT echo secret strings in bash history. Use a restricted file with 600 permissions:
+cat << 'EOF' > /tmp/filter-expressions.txt
+LITERAL_SECRET_STRING===>REDACTED_SECRET
+EOF
 
-# 3. Execute git-filter-repo across all commits and branches
-git-filter-repo --replace-text expressions.txt --force
+# 3. Execute git-filter-repo across all commits and refs
+git-filter-repo --replace-text /tmp/filter-expressions.txt --force
 
-# 4. Remove expressions.txt securely
-rm expressions.txt
+# 4. Securely overwrite and remove replacement file (e.g. shred / srm)
+shred -u -z /tmp/filter-expressions.txt 2>/dev/null || rm -f /tmp/filter-expressions.txt
 
-# 5. Verify that git log no longer finds the string
-git log --all -S "ACTUAL_SECRET_STRING"
+# 5. Verify removal using metadata-only searches
+git log --all --name-only --oneline -S "REDACTED_SECRET"
 ```
 
-### Phase 4: Owner-Authorized Non-Fast-Forward Push
-- Rewriting git history modifies commit SHAs across all subsequent commits.
-- **Strict Rule:** In accordance with `AGENTS.md`, autonomous agents and contributors are **strictly prohibited** from performing force-pushes (`git push --force`).
-- History updates must be authorized and executed directly by the repository owner (`Z23599848`).
-- Notify contributors to re-clone the repository or rebase local branches following history rewrite.
-
----
-
-## 5. Ongoing Prevention & Repository Settings
-
-To prevent future secret leakage:
-1. **GitHub Secret Scanning & Push Protection:** Ensure GitHub Secret Scanning and Push Protection are enabled in repository `Settings > Code security and analysis`.
-2. **Local Pre-Commit Hook:** Maintainers may install a pre-commit hook that verifies no secrets exist in staged commits:
-   ```bash
-   # .git/hooks/pre-commit
-   #!/bin/sh
-   gitleaks protect --staged -v --redact
-   ```
-3. **Continuous Zero-Dependency Discipline:** Synapse maintains zero external runtime dependencies. Any build tool, test script, or fixture must avoid external credential transmission.
+### Phase 5: Owner-Authorized Coordination & GitHub Support
+1. **Strict Prohibition on Agent Force-Pushes:** In accordance with `AGENTS.md`, autonomous agents and contributors are **strictly prohibited** from performing force-pushes (`git push --force`). Only the repository owner (`Z23599848`) is authorized to rewrite remote branches.
+2. **GitHub Support Reflog Purge:** Pushing rewritten history does not immediately purge cached commit views on GitHub's web interface or backend reflog. The repository owner must contact [GitHub Support](https://support.github.com/) to request a cache and reflog purge of the scrubbed commit SHAs.
+3. **Downstream Coordination:** Notify all contributors, fork owners, and active workstreams to re-clone or rebase clean tracking branches to prevent inadvertent recontamination from stale local clones.
+4. **Push Protection Verification:** Ensure repository `Settings > Code security > Secret scanning` has **Push protection** enabled to block future secret pushes at the pre-receive hook level.
 
 ---
 
