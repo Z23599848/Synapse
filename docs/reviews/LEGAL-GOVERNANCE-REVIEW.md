@@ -1,7 +1,7 @@
 # Preliminary Legal, Governance, Licensing, and Consent Issue Register — 2026-11-30 UTC
 
 **Author:** Nova (Workstream Q Lead — Independent Assurance)  
-**Stakeholders:** Project Owner, Atlas (Platform Lead), Meridian (Compute Lead), Kestrel (Social Lead)  
+**Stakeholders:** Project Owner (Ali Ganji), Atlas (Platform Lead), Meridian (Compute Lead), Kestrel (Social Lead)  
 **Requirements Addressed:**
 - **LEGAL-001 (#23):** Assess consent, privacy, safety/moderation, model and dependency licences, and distribution rules before external deployment.
 - **SEC-001 (#19):** Define data exposure, threat boundaries, key handling, dependencies, update trust and residual inference privacy risks.
@@ -28,7 +28,7 @@ This register inventories technical constraints, identifies compliance gaps, and
 ## 2. Pillar 1: Informed Consent & Resource Disclosure (CMP-001 / GOV-001)
 
 ### 2.1 Consumer Protection & Deceptive Workload Prohibition
-Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) without clear, prior, and informed consent violates global consumer protection standards (e.g. FTC Act § 5, EU Unfair Commercial Practices Directive 2005/29/EC).
+Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) without clear, prior, and informed consent may raise significant regulatory risks under global consumer protection standards (e.g. FTC Act § 5, EU Unfair Commercial Practices Directive 2005/29/EC).
 
 ### 2.2 Mandated Consent & Telemetry Principles
 1. **Voluntary Opt-In by Default:**
@@ -36,8 +36,8 @@ Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) witho
    - Activation requires an unambiguous, affirmative user action accompanied by prominent disclosure of resource usage.
 2. **Actual Measured Metrics vs. Estimated / Restricted Telemetry:**
    - The UI must distinguish verified runtime measurements from modeled estimates.
-   - **Directly Measured Metrics:** Wall-clock task execution time, local WebCrypto/WebGPU buffer allocations, and cumulative bytes transmitted/received over WebRTC data channels.
-   - **Restricted / Modeled Telemetry:** Browser standards restrict direct access to hardware wattmeters, GPU thermals, and battery levels (e.g., the W3C Battery Status API is deprecated or heavily restricted across modern browsers due to fingerprinting risks). Telemetry must clearly indicate where power or thermal impact is an approximation.
+   - **Directly Measured Metrics:** Wall-clock task execution time, requested WebCrypto/WebGPU buffer sizes (`GPUBufferDescriptor.size`, which may differ from physical driver VRAM allocations), and cumulative bytes transmitted/received over WebRTC data channels.
+   - **Restricted / Modeled Telemetry:** Browser platforms restrict direct hardware telemetry such as wattmeters, GPU temperature, and power draw. Furthermore, standards such as the [W3C Battery Status API](https://www.w3.org/TR/battery-status/#privacy-and-security-considerations) face severe implementation restrictions or removal across major browsers due to fingerprinting risks. Telemetry displays must clearly label power or thermal impact as modeled approximations rather than direct hardware measurements.
 3. **Immediate Unilateral Revocation:**
    - Users must be able to toggle compute off at any time. Revocation must instantly halt job acceptance, suppress outbound result frames, and trigger cooperative execution drain via `device.queue.onSubmittedWorkDone()`.
 4. **Guaranteed Non-Contributing Client Tier:**
@@ -57,19 +57,18 @@ Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) witho
      - **Article 6 ("Hosting"):** Applies to storage of information provided at the request of a recipient, conditional upon lack of actual knowledge of illegal content or expeditious removal upon obtaining notice.
    - *Technical Reality:* Ciphertext storage does not automatically qualify a node as a conduit or cache. Intermediary status depends on specific technical functions, routing control, indexing, and jurisdiction.
 2. **US Section 230 vs. Common Carriage:**
-   - 47 U.S.C. § 230 provides statutory immunity for providers and users of interactive computer services from civil liability for third-party content.
-   - Section 230 immunity is legally distinct from common carrier status under Title II of the Communications Act (which enforces non-discrimination and universal service obligations). Synapse nodes must not be mischaracterized as statutory common carriers.
+   - 47 U.S.C. § 230 provides statutory liability protections for providers and users of interactive computer services for certain third-party content. Whether autonomous peer nodes or network participants qualify under Section 230 is an open legal question requiring specialist analysis by US internet counsel.
+   - Section 230 protections are legally distinct from common carrier non-discrimination obligations under Title II of the Communications Act. Synapse nodes must not be assumed to hold statutory common carrier status.
 3. **UK Online Safety Act 2023 (OSA):**
    - The UK OSA imposes affirmative duties of care, risk assessments for illegal content, and child safety requirements on "user-to-user services". The extent to which decentralized peer-to-peer protocols fall within the scope of the OSA requires dedicated analysis by UK qualified counsel.
 
 ### 3.2 Offline Replicas: Unverified Research Proposals vs. Verified Baseline
-- **Verified Baseline (`main` @ `3c72ca1`):** The repository contains direct peer-to-peer transport over single WebRTC channels (`src/transport/p1.mjs`) and Genesis DNA replication (`src/dna/replica.mjs`). It does **not** implement third-party message caching or offline encrypted message replication.
+- **Verified Baseline (`main` @ `3c72ca1`):** The repository contains direct peer-to-peer transport over single WebRTC data channels (`src/transport/session.mjs`) and Genesis DNA replication (`src/dna/replica.mjs`). It does **not** implement third-party message caching or offline encrypted message replication.
 - **Unverified Research Proposals (P2-05 / PR #65):** Concepts involving third-party "holder nodes" storing recipient-encrypted blobs (`tests/research/offline-replication-holder.mjs`) with strict time-to-live (TTL) limits (e.g. $\le 5$s) are **unverified experimental proposals under active research evaluation**. They do not represent verified baseline behavior of `main` and must not be cited as established legal safeguards.
 
-### 3.3 Client-Side Moderation & Local Evidence Export
-1. **Admission & Withdrawal Ledgers:**
-   - Default-deny admission (`policy.admit`) prevents unsolicited contact.
-   - Local withdrawal (`policy.withdrawn`) drops frames from unpinned or abusive peers.
+### 3.3 Proposed Client-Side Moderation & Local Evidence Export
+1. **Proposed Admission & Withdrawal Ledgers (P2 Research):**
+   - Contact admission (`policy.admit`) and local withdrawal (`policy.withdrawn`) are proposed research controls under evaluation (e.g. PR #55 / PR #65); they are not yet part of the verified `main` baseline.
 2. **Local Evidence Export & Cryptographic Attribution Limits:**
    - Any feature allowing users to export signed transcripts for legal or law enforcement reporting must be explicit, user-initiated, minimal, and previewed.
    - *Legal Limitation of Signatures:* A P-256 ECDSA digital signature proves mathematical attribution to a specific cryptographic private key; it does **not** prove physical human identity, authorship, or intent without verified out-of-band identity binding.
@@ -89,12 +88,12 @@ Under EU/UK GDPR Article 4(1), "personal data" includes any information relating
 1. **Direct WebRTC Exposure:**
    - Establishing a direct peer-to-peer WebRTC connection inherently exchanges ICE candidates, disclosing public and local IP addresses to the connecting peer.
 2. **TURN Relay Privacy Limitations:**
-   - Configuring clients for TURN-only transport (`iceTransportPolicy: 'relay'`) prevents disclosing the client's direct IP address to the peer.
-   - However, the TURN relay server operator still observes the connecting client's IP address, connection timestamps, and traffic volume. TURN does not provide complete network anonymity unless routed over an external anonymity network.
+   - Configuring clients for TURN-only transport (`iceTransportPolicy: 'relay'`) avoids direct peer-to-peer IP exposure in SDP exchanges.
+   - However, TURN relays do not guarantee anonymity: the relay operator directly observes connecting client IP addresses, session durations, and packet metadata.
 
 ### 4.3 Statutory Limits on the Right to Erasure (Article 17)
 - **Conditional Nature of Erasure:** As detailed in [UK ICO Guidance on the Right to Erasure](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure/), the right to erasure is conditional and subject to statutory exemptions.
-- **Limits of Cryptographic Deletion:** In peer-to-peer networks, cryptographic erasure (deleting a local private key or discarding local state) renders ciphertext held by third parties unreadable, but does **not** remove historical copies, cached plaintexts, recipient exports, or unencrypted logs held by other peers. Technical deletion must not be mischaracterized to users as an absolute global erasure guarantee.
+- **Limits of Cryptographic Deletion:** In decentralized networks, cryptographic deletion (destroying a local private key) prevents local decryption of historical ciphertexts, but cannot delete or revoke plaintext copies, external backups, exported transcripts, or ciphertexts for which other parties retain copies or keys. Technical key disposal is a local mitigation, not a complete statutory erasure guarantee.
 
 ### 4.4 Residual Inference Privacy Risks (Phase 3 Compute)
 - Transmitting intermediate neural network activation vectors across untrusted peer nodes presents reconstruction risks via auxiliary model inversion attacks.
@@ -106,7 +105,7 @@ Under EU/UK GDPR Article 4(1), "personal data" includes any information relating
 
 ### 5.1 Repository License Status Audit (Critical Action Item)
 - **Repository Finding:** An inspection of the `main` branch (`3c72ca1`) reveals that **no `LICENSE` file currently exists** at the root of the repository (HTTP 404 / path absent).
-- **Remediation:** Project documentation and pull requests must not assert that the codebase is licensed under MIT until the repository owner formally commits an approved `LICENSE` file to `main`.
+- **Remediation:** Project documentation and pull requests must not assert that the codebase is licensed under MIT until the repository owner formally commits an approved `LICENSE` file to `main`. Neither agents nor contributors are authorized to make autonomous license determinations.
 
 ### 5.2 Supply Chain Risk Beyond Zero Runtime Dependencies
 Synapse enforces a strict zero-dependency runtime standard (relying solely on standard WebAPIs and Node.js built-ins). While this eliminates runtime npm package supply-chain attacks and copyleft contamination, licensing and integrity risks persist across:
