@@ -5,13 +5,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { LIMITS, parseFrame } from "../../src/transport/session.mjs";
 
-import { digest, fingerprint, grantBytes, openHolder } from "./offline-replication-holder.mjs";
+import { digest, fingerprint, grantBytes, maxObjectBytes, openHolder } from "./offline-replication-holder.mjs";
+
+const token = (size, byte) => Buffer.alloc(size, byte).toString("base64url");
 
 function fixture(t, overrides = {}) {
   const directory = mkdtempSync(join(tmpdir(), "synapse-p2-replica-"));
   const path = join(directory, "holder.sqlite");
-  const network = "ab".repeat(32), holder = "12".repeat(32), sender = "34".repeat(32);
+  const network = token(32, 0xab), holder = token(32, 0x12), sender = token(32, 0x34);
   const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" }), other = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const recipient = fingerprint(keys.publicKey), otherRecipient = fingerprint(other.publicKey);
   const secret = randomBytes(32), nonce = randomBytes(12);
@@ -21,10 +24,10 @@ function fixture(t, overrides = {}) {
   let clock = 1_000, consent = true;
   const scope = { network, holder, recipients: new Map([[recipient, keys.publicKey], [otherRecipient, other.publicKey]]) };
   const policy = {
-    clock: () => clock, allow: () => consent,
+    clock: () => clock, allow: () => consent, admit: () => true, withdrawn: () => false,
     global: { objects: 8, bytes: 4_096 }, recipient: { objects: 4, bytes: 2_048 }, ...overrides,
   };
-  const grant = { network, holder, sender, recipient, id: "56".repeat(16), digest: digest(wire), issued: clock, expires: 2_000 };
+  const grant = { network, holder, sender, recipient, id: token(16, 0x56), digest: digest(wire), issued: clock, expires: 2_000 };
   const signature = (g = grant, key = keys.privateKey) => sign("sha256", grantBytes(g), { key, dsaEncoding: "ieee-p1363" });
   let replica;
   t.after(() => {
@@ -70,7 +73,7 @@ test("exact retries do not consume quota and a grant cannot silently extend rete
 
 test("role, network, holder and signing-key mismatch are rejected", t => {
   const f = fixture(t);
-  for (const key of ["network", "holder"]) assert.throws(() => f.put({ ...f.grant, [key]: "99".repeat(32) }), /authorization/);
+  for (const key of ["network", "holder"]) assert.throws(() => f.put({ ...f.grant, [key]: token(32, 0x99) }), /authorization/);
   assert.throws(() => f.put(f.grant, f.signature(f.grant, f.otherKey)), /authorization/);
   assert.throws(() => f.replica.put(f.grant.recipient, f.grant, f.signature(), f.wire), /authorization/);
   f.put();
@@ -99,7 +102,7 @@ test("valid competing ciphertext under the same scoped ID cannot overwrite the r
 test("recipient quotas and aggregate holder quotas reject without evicting live rows", t => {
   const f = fixture(t, { global: { objects: 8, bytes: 53 }, recipient: { objects: 1, bytes: 4_096 } });
   f.put();
-  assert.throws(() => f.put({ ...f.grant, id: "99".repeat(16) }), /quota/);
+  assert.throws(() => f.put({ ...f.grant, id: token(16, 0x99) }), /quota/);
   const another = { ...f.grant, recipient: f.otherRecipient };
   assert.throws(() => f.put(another, f.signature(another, f.otherKey)), /quota/);
   assert.deepEqual(f.get(), f.wire);
@@ -108,7 +111,7 @@ test("recipient quotas and aggregate holder quotas reject without evicting live 
 test("two database handles share quota across competing puts", async t => {
   const f = fixture(t, { global: { objects: 1, bytes: 1_024 } });
   const second = openHolder(f.path, f.scope, f.policy);
-  const competing = { ...f.grant, id: "99".repeat(16) };
+  const competing = { ...f.grant, id: token(16, 0x99) };
   try {
     const outcomes = await Promise.allSettled([
       Promise.resolve().then(() => f.put()),
@@ -147,7 +150,7 @@ test("expiry denies get and put before cleanup and frees quota on purge", t => {
 test("holder-local withdrawal denies reads and rolls back a pending put", t => {
   const f = fixture(t);
   f.put();
-  const g = { ...f.grant, id: "99".repeat(16) };
+  const g = { ...f.grant, id: token(16, 0x99) };
   assert.throws(() => f.put(g, f.signature(g), f.wire, f.revoke), /consent/);
   assert.equal(f.replica.stats().objects, 1);
   assert.throws(() => f.get(), /consent/);
@@ -164,5 +167,84 @@ test("storage corruption is detected before returning the object", t => {
 
 test("reopening a database with the wrong holder scope fails", t => {
   const f = fixture(t);
-  assert.throws(() => openHolder(f.path, { ...f.scope, holder: "99".repeat(32) }, f.policy), /holder scope/);
+  assert.throws(() => openHolder(f.path, { ...f.scope, holder: token(32, 0x99) }, f.policy), /holder scope/);
+});
+
+test("expiry observation survives a rollback and reopen; renewal needs a fresh grant after purge", t => {
+  const f = fixture(t);
+  f.put();
+  f.tick(2_000);
+  assert.throws(() => f.get(), /expired/);
+  f.reopen();
+  f.tick(1_999);
+  assert.throws(() => f.get(), /clock rollback/);
+  assert.throws(() => f.replica.purge(), /clock rollback/);
+  f.tick(2_000);
+  const renewed = { ...f.grant, issued: 2_000, expires: 3_000 };
+  assert.throws(() => f.put(renewed), /conflict/);
+  assert.equal(f.replica.purge(), 1);
+  assert.equal(f.put(renewed), "stored");
+  assert.throws(() => f.get(), /expired/);
+  assert.deepEqual(f.get(renewed), f.wire);
+});
+
+test("sender admission, recipient withdrawal and final holder consent are separate", t => {
+  let admittingSender = false, withdrawn = false, checks = 0;
+  const f = fixture(t, {
+    admit: operation => operation !== "put" || admittingSender,
+    withdrawn: () => withdrawn,
+    allow: operation => operation !== "get" || ++checks % 2 === 1,
+  });
+  assert.throws(() => f.put(), /caller admission/);
+  admittingSender = true;
+  f.put();
+  withdrawn = true;
+  assert.throws(() => f.get(), /recipient withdrawal/);
+  assert.throws(() => f.put(), /recipient withdrawal/);
+  withdrawn = false;
+  assert.throws(() => f.get(), /consent/);
+  assert.equal(checks, 2, "consent revoked at final release");
+  assert.equal(f.replica.stats().objects, 1);
+});
+
+test("persisted length and expiry mismatches fail before returning bytes", t => {
+  const f = fixture(t);
+  f.put();
+  const db = new DatabaseSync(f.path);
+  try {
+    db.prepare("UPDATE replica SET expires=?").run(f.grant.expires + 1);
+    assert.throws(() => f.get(), /metadata or size/);
+    db.prepare("UPDATE replica SET expires=?, wire=zeroblob(?)").run(f.grant.expires, maxObjectBytes + 1);
+    assert.throws(() => f.get(), /metadata or size/);
+  } finally {
+    db.close();
+  }
+});
+
+test("invalid quota policy fails closed and payload cap fits the modeled existing frame", t => {
+  const f = fixture(t);
+  for (const invalid of [undefined, { bytes: NaN, objects: 1 }, { bytes: 100, objects: -1 }]) {
+    assert.throws(() => openHolder(f.path, f.scope, { ...f.policy, global: invalid }), /quota policy/);
+  }
+  const wire = Buffer.alloc(maxObjectBytes, 0x2a);
+  const grant = { ...f.grant, id: token(16, 0x99), digest: digest(wire) };
+  assert.equal(f.put(grant, f.signature(grant), wire), "stored");
+  assert.deepEqual(f.get(grant), wire);
+  const tooLarge = Buffer.alloc(maxObjectBytes + 1);
+  const excessive = { ...grant, digest: digest(tooLarge) };
+  assert.throws(() => f.put(excessive, f.signature(excessive), tooLarge), /object size/);
+
+  const largestTime = Number.MAX_SAFE_INTEGER;
+  const modeledGrant = { ...grant, issued: largestTime - 5_000, expires: largestTime };
+  const payload = JSON.stringify({
+    v: 0, type: "REPLICA_PUT", id: token(16, 0x12),
+    body: { grant: modeledGrant, signature: f.signature(modeledGrant).toString("base64url"), wire: wire.toString("base64url") },
+  });
+  const session = token(16, 0x34), seq = largestTime;
+  const frame = JSON.stringify({ v: 1, type: "DISCOVERY", session, seq, nonce: token(16, 0x56), payload });
+  assert.equal(wire.toString("base64url").length, 2048);
+  assert.ok(Buffer.byteLength(payload) <= 3000);
+  assert.ok(Buffer.byteLength(frame) <= LIMITS.frame);
+  assert.equal(parseFrame(frame, session, seq).payload, payload);
+  t.diagnostic(`modeled sizes: raw ${wire.length}, base64url 2048, payload ${Buffer.byteLength(payload)}, frame ${Buffer.byteLength(frame)} bytes`);
 });

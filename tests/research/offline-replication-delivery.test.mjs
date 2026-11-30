@@ -18,8 +18,6 @@ const { endpointFixture, idOf, pt, B, L, v2, row, count } = await import(
   "data:text/javascript;base64," + Buffer.from(parent + adapter).toString("base64")
 );
 
-const toHex = base64url => Buffer.from(base64url, "base64url").toString("hex");
-
 async function offlineFixture(t, plaintext = pt) {
   const endpoints = endpointFixture(t);
   const wire = await endpoints.queue(plaintext);
@@ -28,9 +26,9 @@ async function offlineFixture(t, plaintext = pt) {
   const header = JSON.parse(wire).body;
   const key = KeyObject.from(B.k.publicKey);
   const grant = {
-    network: toHex(header.network), holder: "12".repeat(32),
-    sender: toHex(header.sender), recipient: toHex(header.recipient),
-    id: toHex(id), digest: digest(bytes),
+    network: header.network, holder: Buffer.alloc(32, 0x12).toString("base64url"),
+    sender: header.sender, recipient: header.recipient,
+    id, digest: digest(bytes),
     issued: endpoints.state.time, expires: Math.min(header.expires, endpoints.state.time + 1_000),
   };
   assert.equal(grant.recipient, fingerprint(key));
@@ -41,7 +39,7 @@ async function offlineFixture(t, plaintext = pt) {
   const path = join(directory, "holder.sqlite");
   const scope = { network: grant.network, holder: grant.holder, recipients: new Map([[grant.recipient, key]]) };
   const policy = {
-    clock: () => endpoints.state.time, allow: () => true,
+    clock: () => endpoints.state.time, allow: () => true, admit: () => true, withdrawn: () => false,
     global: { objects: 1, bytes: 1_536 }, recipient: { objects: 1, bytes: 1_536 },
   };
   let holder;
@@ -76,7 +74,7 @@ test("holder reopen recovers the exact signed HPKE wire; only the recipient rece
   assert.deepEqual(first.plaintext, Buffer.alloc(512, 77));
   assert.equal(row(e.sd, f.id).state, "sent-unconfirmed");
   assert.equal(JSON.parse(first.ack).body.digest, row(e.sd, f.id).digest);
-  assert.notEqual(JSON.parse(first.ack).body.digest, Buffer.from(f.grant.digest, "hex").toString("base64url"));
+  assert.notEqual(JSON.parse(first.ack).body.digest, f.grant.digest);
   e.reopen();
   const duplicate = await e.receive(asWire(f.recover()));
   assert.equal(duplicate.plaintext, null);
