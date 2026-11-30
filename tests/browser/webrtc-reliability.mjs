@@ -7,6 +7,7 @@ import {join,resolve} from "node:path";
 import {createServer} from "node:http";
 import {once} from "node:events";
 import {performance} from "node:perf_hooks";
+import {summarizeTrace} from "../support/handshake-trace-summary.mjs";
 
 const root=resolve(import.meta.dirname,"../..");
 const routes=new Set(["/lab/webrtc/index.html","/lab/webrtc/style.css","/lab/webrtc/app.mjs","/src/identity/identity.mjs","/src/transport/session.mjs","/src/transport/benchmark.mjs","/src/discovery/contacts.mjs","/src/discovery/node.mjs","/src/discovery/introductions.mjs","/src/dna/manifest.mjs","/src/dna/replica.mjs"]);
@@ -83,7 +84,14 @@ try{
       stage="ping";await cmd("Target.activateTarget",{targetId:A.targetId});
       await until(()=>evaluate(A.sessionId,"!document.hidden && !document.getElementById('ping').disabled"),"visible ping");
       await click(A.sessionId,"ping");await until(async()=>/^Sample 1:/.test(await read(A.sessionId,"result")),"ping");
-      const result={attempt,ok:true,elapsedMs:Math.round(performance.now()-started)};outcomes.push(result);console.log(JSON.stringify({case:"R1-handshake",...result}));
+      // Freeze the original end-to-end time before optional diagnostic collection.
+      const result={attempt,ok:true,elapsedMs:Math.round(performance.now()-started)};
+      outcomes.push(result);console.log(JSON.stringify({case:"R1-handshake",...result}));
+      // Measure local diagnostic intervals independently for both peers; do not
+      // infer open-event source or poll wakeups from the bounded event history.
+      const samples=await Promise.allSettled([A,B].map(x=>evaluate(x.sessionId,"import('/lab/webrtc/app.mjs').then(m=>m.transportDiagnostics())")));
+      const peers=samples.map((sample,i)=>({role:i===0?"initiator":"responder",...(sample.status==="fulfilled"?summarizeTrace(sample.value):{usable:false,reason:"diagnostic-unavailable"})}));
+      console.log(JSON.stringify({case:"R1-handshake-diagnostics",attempt,peers}));
     }catch(e){
       const traces=await Promise.allSettled([A,B].filter(Boolean).map(x=>evaluate(x.sessionId,"import('/lab/webrtc/app.mjs').then(m=>m.transportDiagnostics())")));
       const result={attempt,ok:false,stage,elapsedMs:Math.round(performance.now()-started),traces:traces.map(x=>x.status==="fulfilled"?x.value:null)};outcomes.push(result);console.error(JSON.stringify({case:"R1-handshake",...result}));
