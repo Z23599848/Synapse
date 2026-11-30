@@ -1,6 +1,6 @@
 // Research-only, no runtime imports. Reduce existing bounded PeerLab diagnostics.
 // Does not measure polling or exact readyState transition times. Times are local to each peer.
-// Run self-test: node advisory/research/handshake-trace-summary.mjs
+// Import is silent. Run selfTest explicitly from a test entrypoint.
 function summarizeTrace(trace){
  if(!trace||!Array.isArray(trace.events)||trace.events.length>32)return {usable:false,reason:"invalid-trace"};
  const events=trace.events;let prior=-1;
@@ -18,5 +18,4 @@ function selfTest(){
  if(tests.some(x=>!x))throw Error("trace reducer self-test failure");
  return {tests:tests.length,passed:tests.length};
 }
-export {summarizeTrace};
-console.log(JSON.stringify({case:"trace-summary-self-test",...selfTest()}));
+export {summarizeTrace,selfTest};
