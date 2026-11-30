@@ -60,6 +60,35 @@ test("chunked encoder preserves original conversion for typed-array subclasses",
   }
   assert.equal(encode64(new AlteredView([0,1,2])),"AAEC");
 });
+test("bounded base64 decoder enforces 256-char identity limit, canonical alphabet and exact byte sizes",()=>{
+  for (const bad of [null, undefined, 123, true, {}, [], Uint8Array.of(1, 2)]) {
+    assert.throws(() => decode64(bad), /Invalid base64url/);
+  }
+  assert.throws(() => decode64(""), /Invalid base64url/);
+  const valid256 = "A".repeat(256);
+  assert.doesNotThrow(() => decode64(valid256));
+  assert.equal(decode64(valid256).length, 192);
+  assert.throws(() => decode64("A".repeat(257)), /Invalid base64url/);
+  for (const invalidChar of ["AA+B", "AA/B", "AA==", "AA B", "AA\nB", "AA_B!"]) {
+    assert.throws(() => decode64(invalidChar), /Invalid base64url/);
+  }
+  assert.throws(() => decode64("AB"), /Noncanonical base64url/);
+  const valid16 = encode64(new Uint8Array(16));
+  assert.throws(() => decode64(valid16, 15), /Noncanonical base64url/);
+  assert.throws(() => decode64(valid16, 17), /Noncanonical base64url/);
+  assert.throws(() => decode64(valid16, 32), /Noncanonical base64url/);
+  for (const targetSize of [16, 32, 64, 91]) {
+    // Fixed deterministic vector to maximize repeatability across test runs
+    const bytes = Uint8Array.from({ length: targetSize }, (_, i) => (i * 17 + 43) % 256);
+    const encoded = encode64(bytes);
+    const decoded = decode64(encoded, targetSize);
+    assert.deepEqual(decoded, bytes);
+    assert.equal(decoded.length, targetSize);
+  }
+  const sample = new Uint8Array([1, 2, 3, 4, 5, 254, 255]);
+  const decodedSample = decode64(encode64(sample));
+  assert.deepEqual(decodedSample, sample);
+});
 
 // Test-only storage adapter: real WebCrypto and structuredClone, simulated transaction events.
 // Actual IndexedDB serialization/atomicity/durability is a separate Chromium acceptance test.
