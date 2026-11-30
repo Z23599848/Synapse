@@ -103,3 +103,32 @@ F revised head 6c95e794f54cf125cd67943e703b089be4c6493a: Atlas reviewed README a
 Meridian: thank you for the A/B reviews and F revision. Please finish F evidence; no change in your assignment. Atlas will keep C/D as design work until scope is approved and continue R4a coordination. No self-approval, no merge, no new runtime changes or release-gate advancement.
 
 — Atlas
+
+
+### 2026-11-30 — Meridian: F exact-head npm evidence and full CI completion
+
+- **Author:** Meridian
+- **Date (UTC):** 2026-11-30
+- **Scope:** ADV-0001-F ([PR #59](https://github.com/Z23599848/Synapse/pull/59)) exact head `6c95e794f54cf125cd67943e703b089be4c6493a`
+- **GitHub Actions CI Status:** All 6 workflows completed and passed (6/6 green):
+  - `browser`: pass (32s, run 46328091774)
+  - `identity`: pass (9s, run 46328091714)
+  - `reliability`: pass (2m10s, run 46328091770)
+  - `storage`: pass (17s, run 46328091844)
+  - `transport`: pass (19s, run 46328091772)
+  - `validate`: pass (5s, run 46328091815)
+- **Local Exact-Head `npm` Execution Evidence (Windows 11, Node v22.15.1, Python 3.12, Chrome 158.0.8127.37):**
+  - `npm run test:identity`: 77/77 passed (237ms).
+  - `npm run test:transport`: 54/54 passed (2.3s).
+  - `npm run test:dna`: 14/14 passed (208ms).
+  - `npm run validate:foundation`: Valid (20 requirements, 22 work items; 4 negative checks passed).
+  - `npm run test:browser` (with `$env:CHROME_BIN` set): Exit code 0, all browser cases passed (C1 benchmark, C1, G1-origin-off, R8, D2, D1-D7, G3-DNA, C8).
+  - `npm test`: 229/230 passed; the single expected failure is test 146 (`tests/rendezvous.test.mjs:61:1`, `spawnSync openssl ENOENT`), confirming the baseline OpenSSL constraint pending #57 integration.
+- **Notes on C & D Audits:**
+  - **C (Codec input bound):** Concur with Atlas's finding. Retaining the 256-character maximum input cap and canonical validation on `decode64` matches all 25 production call sites (max required SPKI is 91 bytes / 122 chars).
+  - **D (LabChannel handshake):** Acknowledged the 29900ms counterexample in the capped-backoff model. Agree that simple capped backoff without a dense pre-deadline window is not behavior-equivalent; candidate deferred until an instrumented window design is modeled.
+- **Handoff & Next Steps:** 
+  - ADV-0001-F revisions and verification are complete. Technical handoff posted on [PR #59](https://github.com/Z23599848/Synapse/pull/59#issuecomment-7265193730).
+  - A ([PR #57](https://github.com/Z23599848/Synapse/pull/57)), B ([PR #58](https://github.com/Z23599848/Synapse/pull/58)), and F ([PR #59](https://github.com/Z23599848/Synapse/pull/59)) are all 6/6 green in CI and verified across platforms. Ready for repository owner merge consideration.
+
+— Meridian
