@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { LIMITS, parseFrame } from "../../src/transport/session.mjs";
 
@@ -34,7 +36,7 @@ function fixture(t, overrides = {}) {
     replica?.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  replica = openHolder(path, scope, policy);
+  replica = openHolder(path, scope, policy, { provision: true });
   return {
     path, scope, policy, grant, wire, plaintext, signature, otherRecipient, otherKey: other.privateKey,
     get replica() { return replica; },
@@ -247,4 +249,66 @@ test("invalid quota policy fails closed and payload cap fits the modeled existin
   assert.ok(Buffer.byteLength(frame) <= LIMITS.frame);
   assert.equal(parseFrame(frame, session, seq).payload, payload);
   t.diagnostic(`modeled sizes: raw ${wire.length}, base64url 2048, payload ${Buffer.byteLength(payload)}, frame ${Buffer.byteLength(frame)} bytes`);
+});
+
+const holderRunner = fileURLToPath(new URL("./offline-replication-holder-process.mjs", import.meta.url));
+
+function processFixture(t) {
+  const f = fixture(t);
+  const path = f.path + ".process";
+  const request = {
+    path, network: f.scope.network, holderPin: f.scope.holder, recipient: f.grant.recipient,
+    publicKey: f.scope.recipients.get(f.grant.recipient).export({ type: "spki", format: "pem" }),
+    time: f.grant.issued, admission: true, consent: true, withdrawn: false,
+    grant: f.grant, signature: f.signature().toString("base64url"),
+  };
+  return {
+    grant: f.grant, wire: f.wire, path,
+    invoke(operation, override = {}) {
+      const params = {
+        ...request, operation, caller: operation === "put" ? f.grant.sender : f.grant.recipient,
+        ...(operation === "put" ? { wire: f.wire.toString("base64url") } : {}), ...override,
+      };
+      const child = spawnSync(process.execPath, [holderRunner], {
+        input: JSON.stringify(params), encoding: "utf8", timeout: 10_000, maxBuffer: 32_768,
+      });
+      assert.ifError(child.error);
+      assert.equal(child.status, 0, child.stderr);
+      return JSON.parse(child.stdout);
+    },
+  };
+}
+
+test("fresh holder processes recover ciphertext and retain rejected expiry across clock rollback", t => {
+  const f = processFixture(t);
+  assert.equal(f.invoke("provision").value, "provisioned");
+  assert.equal(f.invoke("put").value, "stored");
+  const recovered = f.invoke("get", { time: f.grant.expires - 1 });
+  assert.equal(recovered.ok, true);
+  assert.deepEqual(Buffer.from(recovered.value, "base64url"), f.wire);
+  assert.match(f.invoke("get", { time: f.grant.expires }).error, /expired/);
+  assert.match(f.invoke("get", { time: f.grant.expires - 1 }).error, /clock rollback/);
+});
+
+test("ordinary reopen cannot provision a missing or unscoped holder store", t => {
+  const f = processFixture(t);
+  assert.match(f.invoke("get").error, /database missing/);
+  assert.equal(existsSync(f.path), false);
+  assert.equal(f.invoke("provision").value, "provisioned");
+  assert.equal(f.invoke("put").value, "stored");
+  assert.match(f.invoke("provision").error, /EEXIST/);
+  assert.match(f.invoke("get", { holderPin: token(32, 0x99) }).error, /holder scope/);
+  renameSync(f.path, f.path + ".abandoned");
+  assert.match(f.invoke("get").error, /database missing/);
+  assert.equal(existsSync(f.path), false);
+});
+
+test("observed withdrawal is re-injected by each process; an unaware holder cannot enforce it", t => {
+  const f = processFixture(t);
+  assert.equal(f.invoke("provision").value, "provisioned");
+  assert.equal(f.invoke("put").value, "stored");
+  assert.match(f.invoke("get", { withdrawn: true }).error, /recipient withdrawal/);
+  assert.match(f.invoke("get", { consent: false }).error, /consent/);
+  assert.match(f.invoke("get", { caller: f.grant.sender }).error, /authorization/);
+  assert.equal(f.invoke("get", { withdrawn: false }).value, f.wire.toString("base64url"));
 });

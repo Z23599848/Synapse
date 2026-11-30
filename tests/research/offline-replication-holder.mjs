@@ -1,4 +1,5 @@
 import { createHash, verify } from "node:crypto";
+import { closeSync, openSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 // Isolated reference: synthetic peer pins, one local policy, no transport.
@@ -28,7 +29,7 @@ function validGrant(grant, signature, recipientKey) {
     verify("sha256", grantBytes(grant), { key: recipientKey, dsaEncoding: "ieee-p1363" }, signature);
 }
 
-export function openHolder(path, scope, policy) {
+export function openHolder(path, scope, policy, { provision = false } = {}) {
   const quota = limit => {
     if (![limit?.objects, limit?.bytes].every(n => Number.isSafeInteger(n) && n >= 0)) throw Error("quota policy");
     return { objects: limit.objects, bytes: limit.bytes };
@@ -37,24 +38,37 @@ export function openHolder(path, scope, policy) {
   if (![policy.clock, policy.allow, policy.admit, policy.withdrawn].every(fn => typeof fn === "function")) {
     throw Error("holder policy");
   }
+  if (!canonicalBytes(scope.network, 32) || !canonicalBytes(scope.holder, 32) ||
+      !(scope.recipients instanceof Map)) throw Error("holder scope");
+  // Provision only in a trusted fixture directory. An ordinary reopen never
+  // recreates schema or a missing high-water mark.
+  if (provision) closeSync(openSync(path, "wx"));
+  else if (!statSync(path, { throwIfNoEntry: false })?.isFile()) throw Error("holder database missing");
   const db = new DatabaseSync(path);
   try {
-    db.exec(`
-      PRAGMA journal_mode=DELETE;
-      PRAGMA synchronous=FULL;
-      CREATE TABLE IF NOT EXISTS config (
+    db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
+    const scopeId = JSON.stringify([scope.network, scope.holder]);
+    if (provision) {
+      db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE config (
         singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL,
         high INTEGER NOT NULL CHECK(high>=0)
       ) STRICT;
-      CREATE TABLE IF NOT EXISTS replica (
+      CREATE TABLE replica (
         recipient TEXT NOT NULL, sender TEXT NOT NULL, id TEXT NOT NULL,
         fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, wire BLOB NOT NULL,
         PRIMARY KEY(recipient,sender,id)
       ) STRICT;
-    `);
-    const scopeId = JSON.stringify([scope.network, scope.holder]);
-    db.prepare("INSERT OR IGNORE INTO config VALUES (1, ?, 0)").run(scopeId);
-    if (db.prepare("SELECT scope FROM config").get().scope !== scopeId) throw Error("holder scope");
+      `);
+      db.prepare("INSERT INTO config VALUES (1, ?, 0)").run(scopeId);
+      db.exec("COMMIT");
+    }
+    const config = db.prepare("SELECT scope, CAST(high AS TEXT) AS high FROM config WHERE singleton=1").get();
+    if (config?.scope !== scopeId || !/^\d+$/.test(config.high) || !Number.isSafeInteger(Number(config.high))) {
+      throw Error("holder scope or clock state");
+    }
+    db.prepare("SELECT recipient,sender,id,fingerprint,expires,wire FROM replica LIMIT 0");
   } catch (error) {
     db.close();
     throw error;

@@ -47,7 +47,7 @@ async function offlineFixture(t, plaintext = pt) {
     holder?.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  holder = openHolder(path, scope, policy);
+  holder = openHolder(path, scope, policy, { provision: true });
   const status = holder.put(grant.sender, grant, signature, bytes);
   holder.close();
   holder = undefined;
