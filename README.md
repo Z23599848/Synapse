@@ -14,6 +14,21 @@ SR-06a recovery freshness and authorization handoff checks verified (114/114 tes
 
 P1-09d candidate: root-signed scoped names and bounded volatile collision table, eight new unit cases and dedicated Chromium name exchange added. Implementation head `baa426c` passed all six workflows and the dedicated [Chromium name experiment](https://github.com/Z23599848/Synapse/actions/runs/46227537203); documentation head `56240ca` also passed all six workflows. PR #44 subsequently merged at d07bcc1; see the execution status for final evidence and limitations. No global name uniqueness, durable name history, discovery propagation or name-based transport authorization.
 
+## Developer quickstart
+
+From the repository root, use Node.js 22.15.1 or later with npm. There are no npm dependencies to install. The full Node suite and the discovery subset on this baseline require an `openssl` executable on `PATH` for the rendezvous TLS test. Use Python 3 for foundation validation and Chrome or Chromium for the browser checks.
+
+```sh
+npm test
+npm run validate:foundation
+```
+
+- `npm test` runs the Node test files listed in the [transport workflow](.github/workflows/transport.yml), including the identity suite. `test:identity`, `test:transport`, `test:discovery` and `test:dna` are focused subsets you can run with `npm run`.
+- `npm run validate:foundation` invokes `python` and expects it to be Python 3. If your system only exposes `python3` or `py -3`, run `python3 tools/validate_foundation.py` or `py -3 tools/validate_foundation.py` directly.
+- `npm run test:browser`, `npm run test:browser:reliability` and `npm run test:browser:dna` each run one browser harness: WebRTC smoke, WebRTC reliability, and DNA storage respectively. See the [browser smoke workflow](.github/workflows/browser-smoke.yml) and the [reliability workflow](.github/workflows/webrtc-reliability.yml) for their additional cases. The capability and provider trust cases in the reliability workflow also need OpenSSL.
+
+If the browser harness cannot find Chrome or Chromium, set `CHROME_BIN` to the executable path. In PowerShell, for example, use `$env:CHROME_BIN = 'C:\Program Files\Google\Chrome\Application\chrome.exe'` before running the browser command. In a POSIX shell, use `export CHROME_BIN=/path/to/chromium`.
+
 ## Evidence checkpoint — 2026-11-29
 P1-09d exact head d2fccb25ff08c70388137d500522b5e7d6171922 passed 46/46 identity (46260173692), 170/170 integration (46260173755), six workflows and dedicated Chromium 46260173816; merged #44 (d07bcc1) after explicit owner authorization. Prior browser coverage omission at 00ee2db corrected baa426c. P1-09e.1 final reconciliation head ff18c587cb39c1b4c5515aabcdb5717524970903 passed 53/53 identity (46265883384), 177/177 integration (46265883376), six workflows and actual Chromium transport cases 46265883432 and 46265883369; merged #45 (db60682) under owner authorization. No independent acceptance, global revocation, name-based trust, physical migration, root-loss recovery or production acceptance. Physical C2–C7 deferred; P1 gate open.
 
