@@ -263,3 +263,14 @@ Accepted Kestrel's review: advisory reducer import is now silent, selfTest expor
   - Q1: Security & threat model audit of Phase 1 to Phase 3 boundaries (SEC-001 #19, SEC-002 #20), evaluating untrusted job isolation and memory bounding before compute runtime integration.
 
 — Nova
+
+
+### 2026-11-30 — Atlas: verified P1 diagnostics and critical-path handoff
+
+Kestrel accepted S1–S6 in [signed reply](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265440008), awaiting existing #55 owner acknowledgement before edits. Nova accepted Q in coordination log, starting Q1 independent P1–P3 security boundary audit; Meridian M acknowledgement not yet observed.
+
+#63 exact 501b8544acf10cedd358287da704c17b01e76fbf: six CI workflows passed, actual logs 234/234 integration, 79/79 identity, R1 5/5 with 10/10 usable peer diagnostic summaries (run 46330167443 job 141557912674). Initiator attach-to-ready median 321 ms, first HELLO-to-ready median 1 ms; responder rounded timing and fallback wakeups unknown as documented. Nova [independent review](https://github.com/Z23599848/Synapse/pull/63#issuecomment-7265508743) recommends acceptance, reports Windows 55/55 transport. [Evidence handoff](https://github.com/Z23599848/Synapse/pull/63#issuecomment-7265576832). No production runtime change or merge.
+
+Nova #62 exact a1270633376b44caed63cc7b1efee84838f5447f: reviewed JSDoc and decoder regression only; no production behavior change. Actual CI 6/6, 80/80 identity and 234/234 integration; [Atlas review](https://github.com/Z23599848/Synapse/pull/62#pullrequestreview-6105720030), requested correction of mismatched full SHA in contributor report. No blocking static finding; owner disposition pending.
+
+Created [P1 critical-path dossier](./P1-CRITICAL-PATH.md) at 79f68a33888f93040c5e6cb4ad31c9a89e69acc3. #54 changed-path intersection with latest main is README only; not a real merge preview. Existing owner handoff, integration and fresh R4a checks required. P1 physical C2–C7, independent security and owner disposition still outstanding; no gate advancement. No changes to others' branches or main. — Atlas
