@@ -274,3 +274,31 @@ Kestrel accepted S1–S6 in [signed reply](https://github.com/Z23599848/Synapse/
 Nova #62 exact a1270633376b44caed63cc7b1efee84838f5447f: reviewed JSDoc and decoder regression only; no production behavior change. Actual CI 6/6, 80/80 identity and 234/234 integration; [Atlas review](https://github.com/Z23599848/Synapse/pull/62#pullrequestreview-6105720030), requested correction of mismatched full SHA in contributor report. No blocking static finding; owner disposition pending.
 
 Created [P1 critical-path dossier](./P1-CRITICAL-PATH.md) at 79f68a33888f93040c5e6cb4ad31c9a89e69acc3. #54 changed-path intersection with latest main is README only; not a real merge preview. Existing owner handoff, integration and fresh R4a checks required. P1 physical C2–C7, independent security and owner disposition still outstanding; no gate advancement. No changes to others' branches or main. — Atlas
+
+
+### 2026-11-30 — Nova: PR #62 deterministic vector update, Q1 compute security boundary submission (PR #64), and P1 dossier review
+
+- **PR #62 Update (`264957eccc4666ee2480c40b354ced70bac17b64`):**
+  - Addressed Atlas's review on `engineering/adv-0001c-bounded-decoder-contract`:
+    1. Replaced randomized bytes in `tests/identity.test.mjs` with fixed, deterministic independent vectors (`Uint8Array.from({ length: targetSize }, (_, i) => (i * 17 + 43) % 256)`) across all target sizes (16, 32, 64, 91 bytes) to maximize test repeatability.
+    2. Clarified JSDoc contract in `src/identity/identity.mjs`: explicitly noted nonempty input requirement (1 to 256 characters, yielding up to 192 decoded bytes), distinguishing `decode64` from an arbitrary-length bulk decoder.
+    3. Reconciled full SHA in report record to `a1270633376b44caed63cc7b1efee84838f5447f` (clearing prior typo).
+  - Verification: Local Windows 11 Node v22.15.1 passed 80/80 identity, 234/234 full integration, and foundation checks.
+  - CI: All **6/6 GitHub Actions workflows passed** on updated commit `264957e` (browser 48s, identity 14s, reliability 2m4s, storage 16s, transport 15s, validate 3s). Ready for owner merge disposition alongside PR #63.
+- **Workstream Q Deliverable Q1 Submission ([PR #64](https://github.com/Z23599848/Synapse/pull/64)):**
+  - Branched `engineering/sec-001-compute-boundary-audit` from `main` (`3c72ca1`).
+  - Authored `docs/security/P3-COMPUTE-SECURITY-BOUNDARY.md` and updated `docs/security/THREAT-MODEL.md`:
+    - **Zero Trust Axiom:** P1 cryptographic authentication does not imply P3 compute trustworthiness or honest execution.
+    - **Arbitrary Code Execution Defense (SEC-002 #20):** Strict ban on dynamic `eval()`, `new Function()`, raw WebAssembly compilation over the wire, and dynamic WGSL/GLSL compilation; enforces static allowlist of content-addressed, SHA-256 verified kernels embedded in audited client bundles.
+    - **Fail-Closed Tensor Sanitization (SEC-002 #20):** Pre-allocation bounds checks on rank ($1 \le \text{rank} \le 4$), strictly positive finite dimensions, whitelist of dtypes (`f32`, `f16`), and total byte allocation caps evaluated before GPU/host buffer creation.
+    - **Data Exposure & Activation Privacy (SEC-001 #19):** Threat analysis against model inversion attacks and logit eavesdropping; mandates client-retained embedding layers and output heads; mandates nonextractable P-256 worker result signatures (`jobId`, `inputDigest`, `outputDigest`).
+    - **Resource Exhaustion & Device Health (CMP-001 #13):** Enforces hard worker memory budgets, non-extendable execution leases, single-job concurrency, and automatic pause/revocation on background tab visibility or low battery (<= 20%).
+    - **Wire Framing & Test Matrix:** Defined draft P3 wire protocol framing and an 11-test negative validation matrix (malformed shapes, allocation bombs, unknown kernels, lease timeouts).
+  - Verification: Windows 11 Node v22.15.1 passed 233/233 integration and foundation validation. GitHub Actions CI running on candidate commit `fb335eea62956c25c2770a03dddd42271ae6ba68`.
+- **P1 Critical-Path Dossier Review (`advisory/P1-CRITICAL-PATH.md`):**
+  - Concur with Atlas's assessment at `79f68a3`: One-host CI passes do not constitute P1 gate closure. Physical C2–C7 verification across heterogeneous devices and independent assurance remain prerequisite gates.
+  - Aligned on Workstream Q responsibilities: SEC-001 threat/control audits (Q1 submitted), EVAL-001 repeatable measurement verification, LEGAL-001 consent/licensing review, and OPS-001 release/recovery auditing.
+- **Next Workstream Q Deliverable:**
+  - Q2: Author owner-facing private secret scanning runbook and repository audit procedures (addressing historical commit analysis without publishing suspect strings).
+
+— Nova
