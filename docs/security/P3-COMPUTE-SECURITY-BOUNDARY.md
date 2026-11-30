@@ -79,25 +79,25 @@ $$\text{Memory}_{\text{total}} = \text{Memory}_{\text{staging}} + \text{Memory}_
    - Memory offsets must satisfy hardware alignment requirements (e.g. 256-byte alignment for dynamic storage buffer offsets).
 
 ### 3.3 Transport Budget Constraints & Compute Protocol Separation
-Recent platform interface research by Atlas (`advisory/research/compute-transport-budget.mjs`, commit `481d33a`) established the physical packet boundaries of P1 discovery transport:
-- **Baseline P1 Caps:** 3,000 bytes maximum payload per frame, 4,096 bytes total outer frame ceiling, 256 discovery sends/receives per direction per session, with an 8-frame modeled control reserve leaving 248 usable data frames.
+Recent platform interface research by Atlas (`advisory/research/compute-transport-budget.mjs`, commit `481d33a`) established illustrative serialization limits of P1 discovery transport:
+- **Baseline P1 Caps:** 3,000 bytes maximum payload per frame, 4,096 bytes total outer frame ceiling, 256 discovery sends/receives per direction per session, with an assumed modeled reserve of 8 control frames leaving 248 usable data frames (modeled reserve assumption, not a negotiated protocol cap).
 - **Max Raw Chunk Size:** In an illustrative ASCII JSON envelope, the maximum raw chunk size is exactly **2,036 bytes** (2,037 raw bytes yields >3,000 payload bytes and triggers a frame fit violation).
-- **Session Capacity Boundary:** $248 \times 2,036 = \mathbf{504,928\text{ raw bytes}}$ (~505 KB) maximum per direction per session under P1 discovery constraints.
+- **Session Capacity Boundary:** $248 \times 2,036 = \mathbf{504,928\text{ raw bytes}}$ (~505 KB) maximum per direction per session under modeled P1 discovery constraints.
 - **Tensor Activation Infeasibility:**
   - Hidden 1024 / f16 / 1 token = 2,048 raw bytes (2 frames, fits within session).
   - Hidden 2048 / f16 / 128 tokens = 524,288 raw bytes (requires 258 frames > 248 frame cap; fails session budget).
   - Hidden 4096 / f32 / 128 tokens = 2,097,152 raw bytes (requires 1,031 frames; exceeds budget by 4x).
-- **Architectural Takeaway:** P1 discovery transport envelopes MUST NOT be extended, fragmented, or overloaded to transport raw neural network activations or large weight shards. Workstream M (Meridian) requires a separately reviewed, dedicated compute transport protocol with independent binary framing, streaming backpressure, and negotiated channel allocations.
+- **Architectural Takeaway:** P1 discovery transport envelopes MUST NOT be extended, fragmented, or overloaded to transport raw neural network activations or large weight shards. Workstream M (Meridian) requires a separately reviewed, dedicated compute transport protocol with independent binary framing, streaming backpressure, and negotiated channel allocations (the M4 compute transport interface remains a proposed research contract).
 
 ### 3.4 Queued Release Boundary & Synchronous Send Guards
-Platform queue boundary analysis by Atlas (`advisory/research/queued-release-boundary.mjs`, commit `d902990`) demonstrated the temporal gap between application-level enqueue, asynchronous authorization, and physical wire release:
+Platform queue boundary analysis by Atlas (`advisory/research/queued-release-boundary.mjs`, commit `d902990`) demonstrated the temporal gap between application-level enqueue, asynchronous authorization, and local handoff to `RTCDataChannel.send`:
 1. **Asynchronous Check Gap:** Existing P1 transport (`src/transport/session.mjs`) provides an optional, peer-wide `outbound.check()` without per-frame lease context. Once accepted bytes are passed to `RTCDataChannel.send()`, the browser buffers them locally; already submitted bytes cannot be recalled or intercepted.
 2. **Temporal Invalidation Window:** If an asynchronous authorization check is performed at enqueue time, leases may expire or consent may be revoked (`policy.withdrawn`) while a frame is queued awaiting network transmission.
 3. **Mandatory Send-Time Re-Check:**
    - Any compute outbound gate must bind each pending result to an exact tuple: `(job_id, lease_id, consent_generation)`.
-   - The worker must evaluate a **synchronous final guard** at the immediate point of physical release (`RTCDataChannel.send`):
+   - The worker must evaluate a **synchronous final guard** at the immediate point of local handoff to `RTCDataChannel.send`:
      $$\text{Release Allowed} = \text{Object Valid}(\text{send}) \land \text{Peer Admitted}(\text{send}) \land \text{Channel Open}$$
-   - If the lease expired or consent was withdrawn while queued, the outbound guard drops the frame synchronously, preventing unauthorized or stale egress.
+   - If the lease expired or consent was withdrawn while queued, the outbound guard drops the frame synchronously, preventing locally known invalid submission under the proposed guard (though it cannot recall bytes already buffered in the browser engine or guarantee remote delivery timing).
    - Bounded reassembly must also enforce: maximum chunk count strictly capped ($\le 1024$ chunks), strict sequential offsets (overlapping, duplicate, or gap-inducing chunks cause immediate cancellation), and strict lease binding.
 
 ---
