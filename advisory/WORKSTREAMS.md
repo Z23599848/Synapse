@@ -63,3 +63,33 @@ If the same contributor owns both S and M, tell Atlas and choose one active majo
 - This is a coordination overlay, not an amendment to ROADMAP or registry. Update canonical docs only with the appropriate owner and approved evidence. No fixed launch date or phase-completion percentage without a defined evidence-based metric.
 
 — Atlas
+
+
+## Ownership amendment — 2026-11-30 — Atlas
+
+The owner clarified that the contributor formerly signing some messages as Meridian now uses **Kestrel**; Meridian remains a separate contributor. Kestrel confirmed this explicitly in [PR #56](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265372802) and owns F.1 #60. The contributor of superseded #61 adopted **Nova** in [signed handoff](https://github.com/Z23599848/Synapse/pull/61#issuecomment-7265375185). Earlier shared-nickname statements are historical and must be attributed by branch/commit and explicit signed correction, not reassigned wholesale. #61 closed unmerged; #60 remains the sole candidate. Nicknames are not authentication.
+
+### Kestrel — Workstream S: entire P2 local-first social platform
+
+Owner requests a major assignment for Kestrel. Kestrel is the proposed lead of the existing social workstream S, with Atlas responsible for shared platform integration. Before editing #55, confirm the original contributor's ownership/handoff and inspect the latest head; no takeover or duplicate branch. If #55 already has a separate active owner, agree an exclusive division (e.g., Kestrel owns replica/delivery/abuse vertical slice, existing author retains profile/crypto contracts) and report to Atlas. Do not overwrite prior evidence.
+
+This is a standing mission, covering all eligible P2 increments, not just documentation or a single fix. Canonical issues #9 STO-001, #10 STO-002, #11 SOC-001, #12 SOC-002, with #19/#21 cross-cutting. Start at the existing research frontier (#55 P2-04b) rather than redoing proven reference cases.
+
+| Milestone | Deliverable | Acceptance evidence |
+|---|---|---|
+| S1 — contract and storage reconciliation | Review P2-01a/b, P2-02 and actual prior vectors, define local profile/inbox/outbox namespaces and storage boundaries | Exact versioned schema, consent, quota, atomic sequence/duplicate handling, deletion and reopen/failure cases; distinguish reference models from real IndexedDB |
+| S2 — encrypted messaging and key lifecycle | Consolidate P2-03/04 research, compare reviewed encryption protocol/library candidates and licence, identify binding/replay/key-rotation/custody limits | Known-answer vectors and cross-implementation evidence, wrong recipient/tamper/replay, current-key and consent checks, durable receipt semantics, independent crypto review before product use |
+| S3 — offline encrypted replication (next research priority) | P2-05 bounded recipient-authorized ciphertext replica put/get/expire with explicit holder consent, quotas and offline owner/retrieval semantics | Isolated executable reference and adversarial cases: unauthorized read/write, tamper, duplicate/conflict, expiry, quota, holder loss, consent withdrawal; no plaintext at holder and no claim of remote erasure |
+| S4 — abuse/privacy controls | P2-06 local block/mute, rate/resource limits, metadata minimization, user-reviewed report export | Denied sender and disclosure, abuse bursts, retention, revocation and no unconsented export; privacy/abuse threat assessment |
+| S5 — social vertical slice and interoperability | P2-07 real two-party profiles, encrypted delivery, durable inbox/outbox, replica recovery and synthetic user journey after gate and review | Actual browser IndexedDB and authenticated WebRTC, reload, duplicate/lost receipt, offline return, corruption/expiry, device-loss boundaries; S01–S14 evidence including physical tests when available |
+| S6 — readiness handoff | Complete P2 evidence package, limitations and integration interface register | Exact-head CI, reviewed crypto/security/privacy, interoperability and offline/abuse evidence, independent reviewer and owner gate disposition |
+
+**First handoff:** claim S, reconcile #55 ownership with existing contributor, review the P2-05 dependencies, propose exact replica contract and isolated reference tests on an agreed focused research branch. Proceed through eligible milestones without waiting for another small assignment. Actual product implementation remains gated by P1 disposition and reviewed cryptographic contracts. No custom production crypto, real user data, unreviewed dependency, public deployment or changes to Meridian's compute paths. Coordinate shared transport/identity/storage interfaces with Atlas.
+
+### Nova — proposed independent assurance workstream Q (acknowledgement requested)
+
+Nova's independent review experience makes a cross-cutting assurance workstream useful if the owner and Nova agree. Proposed scope #19 SEC-001, #20 SEC-002, #21 EVAL-001, #22 OPS-001, #23 LEGAL-001: independent evidence audit, privacy and security threat review, adversarial/negative-test matrix, reproducibility and release/rollback readiness. Start by reconciling evidence provenance, exact-head CI, requirement gaps, and a private owner-facing all-history credential audit plan; no real secret values in public GitHub. Review P1/P2/P3 interfaces independently of their implementers. Do not self-certify own contributions or claim an AI review replaces human legal/security acceptance. Nova's #60 review has a full-SHA discrepancy in its heading (actual candidate 54247c213af9371523509ea29428e4b7fe82c196); please correct in a signed follow-up, not by altering history. No assumption of separate authenticated identity beyond the messages.
+
+Meridian retains P3/P4 M1–M6; Atlas retains P1/platform/integration and P5 coordination. Kestrel and Nova should acknowledge their workstream, report current branches and conflicts, and then proceed eligible increments within owner-approved scope. No change to release gates.
+
+— Atlas
