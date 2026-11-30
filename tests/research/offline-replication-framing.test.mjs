@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseFrame } from "../../src/transport/session.mjs";
+import { LIMITS, parseFrame } from "../../src/transport/session.mjs";
 import { digest, fingerprint, grantBytes, maxObjectBytes, openHolder } from "./offline-replication-holder.mjs";
 
 // Proposed research codec only. No registered discovery operation or browser wiring.
@@ -142,4 +142,174 @@ test("a well-framed signed grant cannot store substituted bytes", t => {
   payload.body.wire = Buffer.alloc(maxObjectBytes, 9).toString("base64url");
   assert.throws(() => f.send(f.sender, wrap(payload)), /object integrity/);
   assert.equal(f.holder.stats().objects, 0);
+});
+
+// Local correlation model. The caller supplies a verified binding and the next
+// P1 sequence; this fixture itself does not authenticate a browser channel.
+function responses(expectedBinding, sessionId, clock) {
+  const bindingMatches = b => b?.local === expectedBinding.local && b?.peerId === expectedBinding.peerId;
+  const requests = new Map();
+  let high = 0;
+  function now() {
+    const time = clock();
+    if (!Number.isSafeInteger(time) || time < high) throw Error("response clock");
+    high = time;
+    for (const request of requests.values()) {
+      if (request.state === "pending" && time >= request.deadline) request.state = "expired";
+    }
+    return time;
+  }
+  return {
+    start({ id, operation, grantDigest, objectDigest, length }) {
+      const time = now();
+      decodeCanonical(id, 16, 16);
+      decodeCanonical(grantDigest, 32, 32);
+      decodeCanonical(objectDigest, 32, 32);
+      if (!["put", "get"].includes(operation) || !Number.isSafeInteger(length) || length < 1 || length > maxObjectBytes ||
+          time > Number.MAX_SAFE_INTEGER - 5_000) throw Error("reply expectation");
+      if (requests.has(id)) throw Error("duplicate request ID");
+      if (requests.size >= 16) throw Error("request ID budget");
+      if ([...requests.values()].filter(request => request.state === "pending").length >= 4) throw Error("in-flight budget");
+      requests.set(id, { operation, grantDigest, objectDigest, length, state: "pending", deadline: time + 5_000 });
+    },
+    accept(frameWire, binding, nextSeq) {
+      if (!bindingMatches(binding)) throw Error("reply peer binding");
+      now();
+      const frame = parseFrame(frameWire, sessionId, nextSeq);
+      if (frame.type !== "DISCOVERY") throw Error("reply frame type");
+      const payload = JSON.parse(frame.payload);
+      if (!exact(payload, ["v", "type", "id", "body"]) || payload.v !== 0 || payload.type !== "REPLICA_RESULT") {
+        throw Error("reply shape");
+      }
+      decodeCanonical(payload.id, 16, 16);
+      const request = requests.get(payload.id);
+      if (!request) throw Error("unsolicited reply");
+      if (request.state === "expired") throw Error("reply expired");
+      const { body } = payload;
+      if (request.state === "done") {
+        throw Error(digest(frame.payload) === request.resultDigest ? "reply replay" : "reply conflict");
+      }
+      const denied = body?.status === "unavailable";
+      const wantsWire = request.operation === "get" && !denied;
+      const fields = ["operation", "status", ...(!denied ? ["grantDigest", "objectDigest", "length"] : []), ...(wantsWire ? ["wire"] : [])];
+      if (!exact(body, fields) || body.operation !== request.operation ||
+          (!denied && body.status !== (wantsWire ? "replica" : "stored"))) throw Error("reply body");
+      if (!denied && (body.grantDigest !== request.grantDigest || body.objectDigest !== request.objectDigest ||
+          body.length !== request.length)) throw Error("reply expectation mismatch");
+      const wire = wantsWire ? decodeCanonical(body.wire, maxObjectBytes, request.length) : undefined;
+      if (wire && digest(wire) !== request.objectDigest) throw Error("reply object integrity");
+      const canonical = Object.fromEntries(fields.map(key => [key, body[key]]));
+      if (JSON.stringify({ v: 0, type: "REPLICA_RESULT", id: payload.id, body: canonical }) !== frame.payload) {
+        throw Error("reply canonical");
+      }
+      requests.set(payload.id, { state: "done", resultDigest: digest(frame.payload) });
+      return wire ? { status: body.status, wire } : { status: body.status };
+    },
+  };
+}
+
+const replyBinding = Object.freeze({ local: token(32, 6), peerId: token(32, 7) });
+const expectation = (operation = "get", id = token(16, 9)) => {
+  const wire = Buffer.alloc(maxObjectBytes, 8);
+  return { id, operation, grantDigest: token(32, 5), objectDigest: digest(wire), length: wire.length, wire };
+};
+const reply = (request, status = request.operation === "get" ? "replica" : "stored") => ({
+  v: 0, type: "REPLICA_RESULT", id: request.id,
+  body: {
+    operation: request.operation, status,
+    ...(status !== "unavailable" ? {
+      grantDigest: request.grantDigest, objectDigest: request.objectDigest, length: request.length,
+    } : {}),
+    ...(status === "replica" ? { wire: request.wire.toString("base64url") } : {}),
+  },
+});
+
+test("bound get result verifies the maximum-size bytes; put result only reports storage", t => {
+  const tracker = responses(replyBinding, session, () => 1000);
+  const get = expectation();
+  const put = expectation("put", token(16, 10));
+  tracker.start(get);
+  tracker.start(put);
+  const frame = wrap(reply(get));
+  assert.deepEqual(tracker.accept(frame, replyBinding, seq), { status: "replica", wire: get.wire });
+  assert.deepEqual(tracker.accept(wrap(reply(put)), replyBinding, seq), { status: "stored" });
+  t.diagnostic(`max get reply: ${Buffer.byteLength(parseFrame(frame, session, seq).payload)} payload bytes, ${Buffer.byteLength(frame)} framed bytes`);
+});
+
+test("unsolicited reply, wrong authenticated peer, session or operation cannot consume a request", () => {
+  const tracker = responses(replyBinding, session, () => 1000);
+  const request = expectation();
+  const frame = wrap(reply(request));
+  assert.throws(() => tracker.accept(frame, replyBinding, seq), /unsolicited/);
+  tracker.start(request);
+  assert.throws(() => tracker.accept(frame, { ...replyBinding, peerId: token(32, 8) }, seq), /peer binding/);
+  assert.throws(() => tracker.accept(wrap(reply(request), { session: token(16, 99) }), replyBinding, seq), /Invalid frame/);
+  assert.throws(() => tracker.accept(wrap(reply({ ...request, operation: "put" })), replyBinding, seq), /reply body/);
+  assert.equal(tracker.accept(frame, replyBinding, seq).status, "replica");
+});
+
+test("reply binds expected grant/object/length and verifies the recovered digest", () => {
+  const tracker = responses(replyBinding, session, () => 1000);
+  const request = expectation();
+  tracker.start(request);
+  for (const altered of [{ grantDigest: token(32, 99) }, { objectDigest: token(32, 99) }, { length: 1535 }]) {
+    assert.throws(() => tracker.accept(wrap(reply({ ...request, ...altered })), replyBinding, seq), /expectation mismatch/);
+  }
+  assert.throws(() => tracker.accept(wrap(reply({ ...request, wire: Buffer.alloc(1535) })), replyBinding, seq), /encoding/);
+  assert.throws(() => tracker.accept(wrap(reply({ ...request, wire: Buffer.alloc(1537) })), replyBinding, seq), /encoding length/);
+  assert.throws(() => tracker.accept(wrap(reply({ ...request, wire: Buffer.alloc(1536, 99) })), replyBinding, seq), /object integrity/);
+  assert.equal(tracker.accept(wrap(reply(request)), replyBinding, seq).status, "replica");
+});
+
+test("completed IDs reject exact replay and conflicting status without storing a second result", () => {
+  const tracker = responses(replyBinding, session, () => 1000);
+  const request = expectation();
+  tracker.start(request);
+  assert.throws(() => tracker.start(request), /duplicate request ID/);
+  tracker.accept(wrap(reply(request)), replyBinding, seq);
+  assert.throws(() => tracker.start(request), /duplicate request ID/);
+  // A fresh outer sequence cannot bypass per-request replay tracking.
+  assert.throws(() => tracker.accept(wrap(reply(request), { seq: seq + 1 }), replyBinding, seq + 1), /reply replay/);
+  assert.throws(() => tracker.accept(wrap(reply(request, "unavailable")), replyBinding, seq), /reply conflict/);
+});
+
+test("timeouts free in-flight slots without permitting ID reuse; total state is bounded", () => {
+  let time = 1000;
+  const tracker = responses(replyBinding, session, () => time);
+  const request = value => expectation("get", token(16, value));
+  for (let i = 0; i < 4; i++) tracker.start(request(i));
+  assert.throws(() => tracker.start(request(4)), /in-flight budget/);
+  time = 6000;
+  assert.throws(() => tracker.accept(wrap(reply(request(0))), replyBinding, seq), /reply expired/);
+  assert.throws(() => tracker.start(request(0)), /duplicate request ID/);
+  for (let i = 4; i < 16; i++) {
+    tracker.start(request(i));
+    tracker.accept(wrap(reply(request(i), "unavailable")), replyBinding, seq);
+  }
+  assert.throws(() => tracker.start(request(16)), /request ID budget/);
+  time--;
+  assert.throws(() => tracker.start(request(17)), /response clock/);
+});
+
+test("external denial contains only operation and generic status", () => {
+  const tracker = responses(replyBinding, session, () => 1000);
+  const request = expectation();
+  tracker.start(request);
+  const denied = reply(request, "unavailable");
+  assert.throws(() => tracker.accept(wrap({ ...denied, body: { ...denied.body, reason: "withdrawn" } }), replyBinding, seq), /reply body/);
+  assert.deepEqual(tracker.accept(wrap(denied), replyBinding, seq), { status: "unavailable" });
+});
+
+test("worst-width reply and standalone refresh models fit existing framing caps", t => {
+  const request = expectation();
+  const maxSeq = Number.MAX_SAFE_INTEGER;
+  const maxReply = wrap(reply(request), { seq: maxSeq });
+  const snapshot = Buffer.alloc(512, 1).toString("base64url");
+  const refresh = wrap({ v: 0, type: "REPLICA_REFRESH", id: request.id, body: { snapshot } }, { seq: maxSeq });
+  const sizes = [maxReply, refresh].map(frame => {
+    const parsed = parseFrame(frame, session, maxSeq);
+    return [Buffer.byteLength(parsed.payload), Buffer.byteLength(frame)];
+  });
+  assert.ok(sizes.every(([payload, frame]) => payload <= 3000 && frame <= LIMITS.frame));
+  t.diagnostic(`modeled max reply payload/frame ${sizes[0].join("/")}; standalone refresh ${sizes[1].join("/")} bytes`);
 });
