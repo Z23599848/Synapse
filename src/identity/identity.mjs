@@ -22,6 +22,20 @@ export function encode64(bytes) {
   }
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
+/**
+ * Decodes an unpadded canonical base64url string into a Uint8Array.
+ *
+ * Enforces identity-codec boundaries:
+ * - Upper length cap of 256 characters (accommodates SPKI, signatures, digests, tokens).
+ * - Strict base64url alphabet ([A-Za-z0-9_-]).
+ * - Canonical unpadded encoding check (rejects noncanonical padding bits or trailing padding).
+ * - Optional exact decoded byte size verification (fails closed if size does not match).
+ *
+ * @param {string} value - Canonical base64url string (<= 256 chars).
+ * @param {number} [size] - Expected exact decoded byte size.
+ * @returns {Uint8Array} Decoded bytes.
+ * @throws {Error} If input is invalid base64url or fails canonical size check.
+ */
 export function decode64(value, size) {
   if(typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value) || value.length > 256) throw Error("Invalid base64url");
   const raw = atob(value.replaceAll("-","+").replaceAll("_","/"));
