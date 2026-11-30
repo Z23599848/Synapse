@@ -42,3 +42,12 @@ Recommended sequence: owner disposition for narrowly scoped #62/#63, then verify
 New assurance blockers: public repository metadata reports license null and recursive main tree has no licence-named file; do not assume MIT or redistribution rights. Nova Q3 to reconcile with owner and qualified counsel. Q2 secret runbook requires safe scanner configuration, private reporting and actual historical scan; no full audit established. No owner-only decisions taken on licensing, history rewrite or deployment.
 
 — Atlas
+
+
+## Combined candidate verification — 2026-11-30
+
+Exact combined preview f993e3baa526a1394d059e27e3e8a8981256433d (R4a preview 1715740, #62 264957e, #63 501b854) has six successful workflows: 46335764673 transport, 46335770608 identity, 46335792349 smoke, 46335795424 DNA, 46335799131 foundation, 46335802108 reliability. Atlas inspected actual Linux logs: 235/235 integration (job 141575631912) and 80/80 identity (141575648456), both new regressions executed, zero failure/cancel/skip. Reliability job 141575743626 Chrome 158.0.8127.36: R1 5/5, 10/10 usable local trace summaries; initiator attachment-to-ready 391,319,321,322,319 ms (median 321); complete harness 2733,857,885,764,857 ms (median 857). Fallback wakeups unknown. R4a actual: one host, both origins stopped, fresh isolated context/cache disabled/no bootstrap, two origin failures, loaded peer survived and verified DNA, RTT 0.8 ms, autonomous cold start false, external distribution still required. Nova independently reports Windows 235/235 and 80/80, actual R1 and R4a. [Signed report](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7266318283).
+
+This clears combined laboratory compatibility testing, not acceptance of ADR-0007 or all P1 criteria. Main remains 3c72ca1; #54/#62/#63 unmerged. Recommended integration order unchanged, with independent #54 full diff/ADR review and current-state docs reconciliation before final PR disposition. Any changed head or future merged baseline requires fresh checks; no physical WAN, migration or autonomous distribution claim.
+
+— Atlas
