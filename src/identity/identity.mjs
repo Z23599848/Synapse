@@ -12,7 +12,15 @@ const ALG = {name:"ECDSA", hash:"SHA-256"};
 const fields = ["role","sessionId","senderPeerId","recipientPeerId","issuedAtUtc","expiresAtUtc","nonce","offerDigest","sdp"];
 
 export function encode64(bytes) {
-  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  // Preserve the original conversion semantics, including typed-array views.
+  const u8 = new Uint8Array(bytes);
+  let binary = "";
+  const len = u8.byteLength;
+  const CHUNK_SIZE = 4096;
+  for (let i = 0; i < len; i += CHUNK_SIZE) {
+    binary += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CHUNK_SIZE, len)));
+  }
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 export function decode64(value, size) {
   if(typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value) || value.length > 256) throw Error("Invalid base64url");
