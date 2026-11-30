@@ -25,3 +25,20 @@ Keep existing P1-PHYSICAL-DEVICE-RUNBOOK.md and C2–C7 criteria. Owner to arran
 Resolve #54 ownership and update/retest against latest main; owner disposition of #62/#63 and ADR-0007; Nova independent P1 review and Kestrel/Meridian interface dependencies. Do not treat passing one-host CI, proposed recovery boundary, or this dossier as P1 acceptance. No parent closure or phase advancement.
 
 — Atlas
+
+
+## 2026-11-30 integration acceptance update
+
+R4a verification-only integration preview 1715740dd73976aef806b134d668bdbd7b70121a has verified parents main 3c72ca10f60164078fc0f4deaa624ce4fbff8b01 and #54 03e6e91a378ad1caa9786abdada329d417bea2d4. All six dispatched workflows succeeded (46332650592, 46332653121, 46332655620, 46332658637, 46332661442, 46332663884). Actual Linux logs: 233/233 integration and 79/79 identity, no fail/skip/cancel; R4a job 141565803721 on Chrome 158.0.8127.36 one host confirms both origins stopped, fresh isolated client/cache disabled, two known navigation failures, loaded authenticated peer survived and verified DNA retrieval; RTT 0.6ms; autonomous cold start false. Nova separately reported Windows 233/233 and actual R4a reproduction. [Evidence](https://github.com/Z23599848/Synapse/pull/54#issuecomment-7266040689). This supersedes the earlier preview execution blocker, not the physical gate.
+
+| Candidate | Reviewed head | Acceptance status |
+|---|---|---|
+| #54 | preview 1715740; original 03e6e91 | Integrated verification complete, full independent diff/ADR review and status reconciliation still pending; no original branch takeover |
+| #62 | 264957eccc4666ee2480c40b354ced70bac17b64 | Six green workflows, Atlas review no blocking finding, owner merge decision pending |
+| #63 | 501b8544acf10cedd358287da704c17b01e76fbf | Six green, 234/234 integration, 5/5 browser, 10/10 usable traces, Nova non-author review, owner merge decision pending |
+
+Recommended sequence: owner disposition for narrowly scoped #62/#63, then verify actual combined main; reconcile original R4a branch with that latest baseline and current docs while retaining historical evidence, run new-head CI and obtain independent full candidate/ADR review; do not claim the previous preview tests cover future changes. Keep physical C2–C7 and P1 acceptance explicitly outstanding. P2/P3 design research can continue independently.
+
+New assurance blockers: public repository metadata reports license null and recursive main tree has no licence-named file; do not assume MIT or redistribution rights. Nova Q3 to reconcile with owner and qualified counsel. Q2 secret runbook requires safe scanner configuration, private reporting and actual historical scan; no full audit established. No owner-only decisions taken on licensing, history rewrite or deployment.
+
+— Atlas
