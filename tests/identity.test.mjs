@@ -78,7 +78,8 @@ test("bounded base64 decoder enforces 256-char identity limit, canonical alphabe
   assert.throws(() => decode64(valid16, 17), /Noncanonical base64url/);
   assert.throws(() => decode64(valid16, 32), /Noncanonical base64url/);
   for (const targetSize of [16, 32, 64, 91]) {
-    const bytes = crypto.getRandomValues(new Uint8Array(targetSize));
+    // Fixed deterministic vector to maximize repeatability across test runs
+    const bytes = Uint8Array.from({ length: targetSize }, (_, i) => (i * 17 + 43) % 256);
     const encoded = encode64(bytes);
     const decoded = decode64(encoded, targetSize);
     assert.deepEqual(decoded, bytes);

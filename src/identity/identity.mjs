@@ -26,12 +26,13 @@ export function encode64(bytes) {
  * Decodes an unpadded canonical base64url string into a Uint8Array.
  *
  * Enforces identity-codec boundaries:
- * - Upper length cap of 256 characters (accommodates SPKI, signatures, digests, tokens).
+ * - Upper length cap of 256 characters (accommodates SPKI, signatures, digests, tokens; yields up to 192 decoded bytes).
+ * - Nonempty input required (length 1 to 256 characters; not an arbitrary-length bulk decoder).
  * - Strict base64url alphabet ([A-Za-z0-9_-]).
  * - Canonical unpadded encoding check (rejects noncanonical padding bits or trailing padding).
  * - Optional exact decoded byte size verification (fails closed if size does not match).
  *
- * @param {string} value - Canonical base64url string (<= 256 chars).
+ * @param {string} value - Nonempty canonical base64url string (1-256 chars, <= 192 decoded bytes).
  * @param {number} [size] - Expected exact decoded byte size.
  * @returns {Uint8Array} Decoded bytes.
  * @throws {Error} If input is invalid base64url or fails canonical size check.
