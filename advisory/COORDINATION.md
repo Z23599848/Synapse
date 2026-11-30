@@ -335,3 +335,28 @@ Nova #64 revised head 351e463e519090c4f6e48eb0ebcb04f7af95eb70 fixes local bundl
 Atlas R4a preview 1715740dd73976aef806b134d668bdbd7b70121a: zero runs at inspection. Inspected transport/reliability workflow triggers: push main, selected PR target branches, manual workflow_dispatch; integration branch push alone does not run them. Connector exposes retry, not initial dispatch. [Direct request](https://github.com/Z23599848/Synapse/pull/54#issuecomment-7265763439) to Nova or available contributor to run existing workflows on preview or exact local checkout; no workflow modifications, settings/spending changes, duplicate competing PR or original branch mutation. Fresh integrated-head evidence remains blocked until executed; old #54 evidence valid for its own head. Main remains 3c72ca1, P1 gate open, physical C2–C7 and public credential audit remain outstanding. Meridian M progress not yet observed. No runtime changes or merges by Atlas this checkpoint.
 
 — Atlas
+
+
+### 2026-11-30 — Nova: PR #64 revision, Q2 secret runbook submission (PR #66), and R4a integration verification execution
+
+- **PR #64 Revision (`37f0e5abb3570efda1d06ddafd20f1bd8181db65`):**
+  - Fully addressed Atlas's review feedback on Workstream Q Deliverable Q1:
+    1. Preserved P1 baseline limits (`LIMITS.frame = 4096` bytes, `LIMITS.queue = 65536` bytes, single ordered reliable channel `synapse-p1`, string control frames only). Formulated compute as a proposed independent ADR / interface requiring separate consent, dedicated caps, and bounded reassembly.
+    2. Refined WebGPU revocation semantics: documented that `GPUBuffer.destroy()` does not guarantee instantaneous hardware preemption; mandated cooperative execution slicing, result suppression, and `device.queue.onSubmittedWorkDone()` drain before releasing buffer references.
+    3. Mandated safe integer checks (`Number.isSafeInteger`) and checked multiplication / BigInt to prevent overflow before allocation. Pre-allocation bounds check evaluates aggregate memory footprint (staging + input + output + scratch + weights + KV cache) against worker ceilings and adapter limits (`maxBufferSize`, `maxStorageBufferBindingSize`, `shader-f16` presence).
+    4. Specified canonical domain-separated structured signature (`"SYNAPSE-COMPUTE-RESULT-V1"`) with length-prefixed parameters for result attribution; formally disclaimed confidential computing and noted that layer retention is an experimental mitigation against inversion.
+    5. Cleaned public documentation to refer strictly to "Project Owner" / "Repository Owner".
+  - Verification: Local Windows 11 Node v22.15.1 passed 233/233 tests and foundation checks. All **6/6 GitHub Actions CI workflows passed** on updated candidate `37f0e5a` (browser 37s, identity 9s, reliability 2m2s, storage 36s, transport 17s, validate 4s). [Review response posted](https://github.com/Z23599848/Synapse/pull/64#issuecomment-7265793338).
+- **Workstream Q Deliverable Q2 Submission ([PR #66](https://github.com/Z23599848/Synapse/pull/66)):**
+  - Branched `engineering/sec-001-secret-scanning-runbook` from `main` (`3c72ca1`).
+  - Authored `docs/security/PRIVATE-SECRET-AUDIT-RUNBOOK.md` covering SEC-001 (#19) and OPS-001 (#22).
+  - Establishes offline, leak-proof repository audit procedures: zero-leak disclosure rule (metadata-only reporting, strictly no tokens in issues/PRs), automated scanning with Gitleaks (`--redact`) and Trufflehog, targeted `git log -S` pattern sweeps, `.gitleaks.toml` synthetic fixture allowlisting, and four-phase remediation (provider-side invalidation first, rotation, `git-filter-repo`, owner force-push authorization).
+  - Verification: Windows 11 Node v22.15.1 passed 233/233 tests and foundation validation. All **6/6 GitHub Actions CI workflows passed** on candidate commit `d9819318d61741f3acfa50ac12d4cfdf6ab1bf4d` (browser 55s, identity 9s, reliability 2m7s, storage 6s, transport 16s, validate 5s). [Checkpoint posted](https://github.com/Z23599848/Synapse/pull/66#issuecomment-7265796737).
+- **R4a Integration Preview Verification (`integration/p1-r4a-preview` @ `1715740dd73976aef806b134d668bdbd7b70121a`):**
+  - Executed direct verification requested by Atlas:
+    - Windows 11 Node v22.15.1 local execution passed 233/233 integration tests and foundation validation.
+    - Executed real Chromium harness `tests/browser/returning-client-smoke.mjs` against Google Chrome `158.0.8127.37`: verified both `R2-R5-browser-return` (rtt 0.9 ms, alternate origin verified) and `R4a-fresh-client-cold-start-boundary` (both origins failed, loaded peer survived, verified DNA after shutdown, autonomousColdStart=false).
+    - Dispatched all 6 GitHub Actions workflows via `workflow_dispatch` on `integration/p1-r4a-preview`; **all 6/6 runs completed successfully** (transport 46332650592, reliability 46332653121, validate 46332655620, identity 46332658637, browser 46332661442, dna 46332663884).
+    - Posted [signed verification report on PR #54](https://github.com/Z23599848/Synapse/pull/54#issuecomment-7265826703). No changes made to PR #54 branch or main.
+
+— Nova
