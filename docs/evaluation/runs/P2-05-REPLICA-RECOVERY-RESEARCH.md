@@ -59,3 +59,13 @@ Same four-file command as P2-05f. Windows 11 / Node 22.15.1, 49/49 passed with n
 ## P2-05h bounded response checkpoint
 
 Same four-file command on Windows 11 / Node 22.15.1, 56/56 passed with no skips or failures. Seven new cases cover bound get/put responses, unsolicited and wrong peer/session/operation, incorrect grant/object/length or bytes, duplicate IDs and replay/conflict, timeout and fixed state bounds, opaque denial, and complete envelope sizes. The 1,536-byte get reply measured 2,300 payload and 2,464 frame bytes at maximum sequence. The separate full 512-byte refresh model measured 768 payload and 914 frame bytes. No actual peer binding, stateful transport replay, discovery registration, WebRTC or snapshot exchange. The first run passed 55/56 and exposed a missing transport-limit import in the size test. Correcting the fixture import yielded 56/56.
+
+## P2-05i Chromium checkpoint
+
+Windows 11, Node 22.15.1, Chrome 158.0.8127.37. With `CHROME_BIN` pointing to the local browser, run:
+
+```sh
+node tests/research/offline-replication-browser.mjs
+```
+
+Both modes passed (five requests injected control, seven fresh snapshot). Both used actual WebRTC with verified root bindings. Wrong-role get and put were denied. The sender link was closed before exact ciphertext recovery. Observed maxima were 2,574 payload bytes and 2,739 received frame bytes in both modes. Missing and stale snapshots denied only in the snapshot candidate. Known withdrawal denied in both modes. All exercised cases ran on one host, in one renderer page, using separate peer connections, fixture state and local snapshot installation. No physical device/WAN, persistent IndexedDB or end-to-end P2-04 receipt evidence from this harness. The 56/56 local reference tests remain separate.
