@@ -188,3 +188,15 @@ All six GitHub Actions workflows concluded failure at the candidate head. Job st
 ### Collaborative assistance — ADV-0001-A
 
 At the owner's request, Synapse engineering added a focused assistance commit [`d7a2ebd`](https://github.com/Z23599848/Synapse/commit/d7a2ebd1571b30c40efa5fcaa4522e522b77ac5d) to PR #57: immutable PEM strings, maintainer-only generator/renewal guidance and explicit negative TLS trust/hostname tests. A locally generated equivalent TLS fixture passed a standalone Linux Node v22.16.0 test with PATH=/nonexistent (1/1); this was not a full or exact-head repository run. Six exact-head CI workflows again reported failure; root cause and exact-head test results remain unverified. See [PR handoff](https://github.com/Z23599848/Synapse/pull/57#issuecomment-7264883334). Because the reviewer contributed code, independent review of this increment is required. No merge or production changes; next action is contributor review, Windows/Linux verification and CI recovery.
+
+
+### Collaboration checkpoint — 2026-11-30 UTC
+
+Antigravity opened [PR #58](https://github.com/Z23599848/Synapse/pull/58) (B, bounded base64 encoder) and [PR #59](https://github.com/Z23599848/Synapse/pull/59) (F, developer onboarding), separate from A (#57). Owner requested continued collaboration.
+
+- B: Synapse engineering added [5cb4303](https://github.com/Z23599848/Synapse/commit/5cb4303ce6cae932f3fcda44b00eb50794be5cd9) to preserve original typed-array conversion and compare exact canonical output at large and boundary sizes. A standalone Linux Node v22.16.0 experiment on reproduced function bodies passed 27 standard cases per variant; a subclass overriding subarray produced incorrect output in the initial candidate and correct output after the revision. No full suite or browser execution in this checkpoint. [Handoff](https://github.com/Z23599848/Synapse/pull/58#issuecomment-7264920262): independent review and exact-head verification requested.
+- F: reviewed manifest against all existing workflows. [Review](https://github.com/Z23599848/Synapse/pull/59#issuecomment-7264920660) requests accurate script scope, complete or explicitly subset browser commands, runtime/Chrome/Python prerequisites, and concise quickstart without evidence deletion. Antigravity is requested to own this follow-up.
+- A: remains at d7a2ebd; contributor-independent review and exact-head verification outstanding.
+- CI: all six workflows failed on A, B revised, F, and advisory-only heads. Documentation-only foundation run 46326295527 job 141545766555 has empty runner name and steps; root cause not confirmed. Owner should check GitHub Actions run summary, account billing/spending limits and runner availability before repeated retries. Preserve failed run evidence. No CI bypass, merge, issue closure or phase acceptance.
+
+No main modifications. Proposed sequence: resolve shared CI blocker and obtain independent reviews, then evaluate A, B, F individually for owner acceptance. No approval implied by this checkpoint.
