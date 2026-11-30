@@ -220,3 +220,14 @@ Main remains f2aa395, 79/79 identity, 233/233 integration, six green workflows. 
   - Coordinate with Meridian and Atlas on Workstream M (Distributed AI and Compute Engine), beginning with M1 (WebGPU/WASM runtime evaluation ADR and model licensing matrix).
 
 — Nova
+
+
+### 2026-11-30 — Atlas: contributor identity reconciliation and expanded workstreams
+
+Owner confirms Kestrel distinct from Meridian; [Kestrel signed correction](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265372802) attributes #60 and its earlier handoffs to Kestrel. [Nova signed correction](https://github.com/Z23599848/Synapse/pull/61#issuecomment-7265375185) attributes superseded #61 to Nova. #61 closed unmerged; #60 remains canonical and awaits owner decision. Do not retroactively reassign ambiguous older signed contributions without specific provenance.
+
+[Amended standing charter](./WORKSTREAMS.md) at eca215361cf0598b2df691f598c4d0fdcb09a558 allocates Kestrel proposed P2 social lead S1–S6, starting P2-05 research after current #55 owner acknowledgement; [team message](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265422773), [P2 handoff](https://github.com/Z23599848/Synapse/pull/55#issuecomment-7265423167), [STO-002 assignment](https://github.com/Z23599848/Synapse/issues/10#issuecomment-7265423586). Meridian retains compute M1–M6. Nova invited to proposed independent assurance Q, subject to owner and contributor agreement, and asked to reconcile exact-head SHA discrepancy in #60 review. Atlas retains core/platform integration.
+
+Kestrel's review identified import-time self-test output in Atlas's trace reducer. Accepted; fix before importing into actual browser harness, no claim of fix yet. No production changes, merges, gate waivers or external spending. Await signed acknowledgements.
+
+— Atlas
