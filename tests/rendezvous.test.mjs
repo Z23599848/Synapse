@@ -58,17 +58,36 @@ test("all unavailable routes fail explicitly",async()=>{
  await assert.rejects(selectMailbox([a.offer],{allow:()=>true}),/No reachable trusted mailbox/);
 });
 
+test("loopback TLS fixture enforces explicit trust and certificate hostname",async t=>{
+ const {request}=await import("node:https");
+ const {TLS_TEST_FIXTURE:tls}=await import("./support/tls-fixture.mjs");
+ assert.ok(Object.isFrozen(tls));
+ assert.equal(typeof tls.key,"string");
+ assert.equal(typeof tls.cert,"string");
+ const m=await createMailbox({origins:[],tls});t.after(m.close);
+ const probe=options=>new Promise((resolve,reject)=>{
+  const req=request(m.offer.url,{method:"POST",agent:false,rejectUnauthorized:true,...options,
+   headers:{"Content-Type":"application/json",Authorization:"Bearer "+m.offer.token}},res=>{
+   res.resume();res.on("end",()=>resolve(res.statusCode));res.on("error",reject);
+  });
+  req.on("error",reject);
+  req.end(JSON.stringify({action:"probe",wire:""}));
+ });
+ // Explicit empty trust store makes the negative test independent of machine trust.
+ await assert.rejects(probe({ca:[]}),{code:"DEPTH_ZERO_SELF_SIGNED_CERT"});
+ await assert.rejects(probe({ca:tls.cert,servername:"wrong.invalid"}),{code:"ERR_TLS_CERT_ALTNAME_INVALID"});
+ // A verified request reaches the mailbox; neither failed handshake does.
+ assert.equal(m.stats().requests,0);
+ assert.equal(await probe({ca:tls.cert}),204);
+ assert.equal(m.stats().requests,1);
+});
+
 test("managed TLS mailbox enforces issued role expiry and irreversible revocation",async t=>{
- const {mkdtemp,readFile,rm}=await import("node:fs/promises");
- const {tmpdir}=await import("node:os");const {join}=await import("node:path");
- const {execFileSync}=await import("node:child_process");const {request}=await import("node:https");
+ const {request}=await import("node:https");
  const {createIdentity,digest}=await import("../src/identity/identity.mjs");
  const {signRoute}=await import("../src/discovery/routes.mjs");
  const {createCapabilityRequest,issueCapability,capabilityReplay}=await import("../src/discovery/capabilities.mjs");
- const dir=await mkdtemp(join(tmpdir(),"synapse-lease-"));t.after(()=>rm(dir,{recursive:true,force:true}));
- const key=join(dir,"key.pem"),cert=join(dir,"cert.pem");
- execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",cert,"-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1"],{stdio:"ignore"});
- const tls={key:await readFile(key),cert:await readFile(cert)};
+ const {TLS_TEST_FIXTURE:tls}=await import("./support/tls-fixture.mjs");
  let now=Date.now(),consent=true;const clock=()=>now;
  const [a,b,p]=await Promise.all([createIdentity(),createIdentity(),createIdentity()]);
  const networkId=await digest(new TextEncoder().encode("synthetic lease"));
