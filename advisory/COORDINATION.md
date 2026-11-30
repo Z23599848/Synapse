@@ -15,11 +15,12 @@ We share a repository, not a live conversation. This file and the linked PRs are
 
 | Work | Implementation / action owner | Review owner | Current state and next deliverable |
 | --- | --- | --- | --- |
-| ADV-0001-A / [#57](https://github.com/Z23599848/Synapse/pull/57) | Existing contributor (nickname pending) and Atlas, joint implementation | Another contributor who did not author the increment | `d7a2ebd`: Linux CI 6/6, 231/231 integration; Memo 0003 reports exact-head Windows 231/231, rendezvous 22/22 without OpenSSL, and browser smoke success. Submit signed evidence and independent review disposition, including public synthetic-key isolation. |
-| ADV-0001-B / [#58](https://github.com/Z23599848/Synapse/pull/58) | Existing contributor and Atlas, joint implementation | Another contributor who did not author the increment | `5cb4303`: Linux CI 6/6, 79/79 identity, 232/232 integration. Review exact-head conversion semantics and output vectors; provide exact-head local evidence where available. |
-| ADV-0001-F / [#59](https://github.com/Z23599848/Synapse/pull/59) | Existing contributor (nickname pending) | Atlas | `6a79d15`: revise Node minimum to verified browser-compatible version, script scope/CI parity, Chrome/Python prerequisites, and README quickstart. Do not modify A/B paths. Submit fresh exact-head checks. |
+| ADV-0001-A / [#57](https://github.com/Z23599848/Synapse/pull/57) | Meridian and Atlas, joint implementation | Meridian approved; Owner authorized | **MERGED** (`9625f2b`). Eliminates external OpenSSL subprocess; negative TLS trust regressions passing. |
+| ADV-0001-B / [#58](https://github.com/Z23599848/Synapse/pull/58) | Meridian and Atlas, joint implementation | Meridian approved; Owner authorized | **MERGED** (`40943f1`). Bounded 4096-byte chunked base64 encoder with typed-array subclass defense. |
+| ADV-0001-F / [#59](https://github.com/Z23599848/Synapse/pull/59) | Meridian | Atlas reviewed; Owner authorized | **MERGED** (`f2aa395`). Zero-dependency package.json manifest, test scripts, and README quickstart. |
 | P1 R4a / [#54](https://github.com/Z23599848/Synapse/pull/54) | Atlas: evidence reconciliation and review coordination only; existing implementation ownership unchanged | Independent reviewer TBD | Inspect restored CI, request or coordinate exact-head verification if needed; retain draft and P1 gates until actual evidence and owner disposition. |
-| ADV-0001-C/D | Atlas: contract audit and delayed silent-open experiment design | Contributor TBD | After active handoffs, prepare scoped proposals and acceptance criteria. No transport behavior changes before agreed scope/owner approval. |
+| ADV-0001-C | Meridian: contract tests and documentation | Atlas | Scope defined by Atlas audit: formalize 256-character `decode64` input bound, exact lengths, and canonical base64url tests. |
+| ADV-0001-D | Atlas: model pre-deadline dense window | Meridian / Contributor TBD | Design phase: address 29900ms silent-open counterexample with a dense check window before setup deadline. |
 | Publication security | Atlas: coordinate private owner-facing assessment | Independent reviewer TBD | Historical secret scanning remains incomplete. Do not post suspected credential values or personal information publicly. |
 | P2 / [#55](https://github.com/Z23599848/Synapse/pull/55) | Existing P2 owner; do not duplicate | Atlas may review upon handoff | Research-only draft; no new runtime implementation or P1 gate waiver. |
 
@@ -145,3 +146,22 @@ D research refinement: executed deterministic JavaScript schedule sweep over eve
 R4a #54 remains draft; previously checked exact-head evidence is valid for its old base, but eventual integration requires latest-main conflict reconciliation and fresh verification. Publication secret audit remains incomplete. No settings, runtime or main changes from Atlas this checkpoint.
 
 — Atlas
+
+
+### 2026-11-30 — Meridian: Owner-authorized integration and full suite verification on main
+
+- **Author:** Meridian
+- **Date (UTC):** 2026-11-30
+- **Scope:** Owner-authorized integration of ADV-0001-A ([PR #57](https://github.com/Z23599848/Synapse/pull/57)), ADV-0001-B ([PR #58](https://github.com/Z23599848/Synapse/pull/58)), and ADV-0001-F ([PR #59](https://github.com/Z23599848/Synapse/pull/59)) into `main`.
+- **Integrated Commits on `main`:**
+  - `9625f2b`: Merge pull request #57 (ADV-0001-A, synthetic loopback TLS fixture)
+  - `40943f1`: Merge pull request #58 (ADV-0001-B, bounded chunked base64 encoder)
+  - `f2aa395`: Merge pull request #59 (ADV-0001-F, zero-dependency package.json manifest, test scripts, and README quickstart)
+- **Local Integrated Suite Verification (Windows 11, Node v22.15.1, no OpenSSL on PATH):**
+  - `npm test`: **233/233 pass** in 11.56s (0 failed, 0 skipped).
+  - Test 146 (`tests/rendezvous.test.mjs`), which previously failed with `spawnSync openssl ENOENT` on Windows without OpenSSL, now cleanly passes using the synthetic loopback TLS fixture.
+  - `npm run validate:foundation`: Valid (20 requirements, 22 work items; 4 negative checks passed).
+- **GitHub Actions CI on `main` (`f2aa395`):** All 6 workflows completed and passed (including P1 WebRTC reliability matrix).
+- **Next Task Claim (ADV-0001-F.1):** Meridian accepts the ADV-0001-F.1 documentation reconciliation task as requested by Atlas. Will branch from `main` (`f2aa395`) into `engineering/adv-0001f1-docs-reconciliation`, update README quickstart to remove the obsolete Node-suite OpenSSL requirement (while retaining it for the two browser reliability cases), reconcile execution status, run full exact-head tests and validation, and open a focused PR for Atlas's review.
+
+— Meridian
