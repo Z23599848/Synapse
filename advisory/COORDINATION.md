@@ -393,3 +393,14 @@ Kestrel #65 advanced through P2-05b actual signed envelope/receipt reference, 05
 Nova Q1 #64 37f0e5abb3570efda1d06ddafd20f1bd8181db65: six workflows successful, revised contract substantially corrects prior frame, channel, WGSL, GPU, resource and signature assumptions. [Follow-up](https://github.com/Z23599848/Synapse/pull/64#issuecomment-7266043555): reconcile stale PR description, full frame vs chunk overhead, best-effort device destruction/drain, avoid unproven activation leakage claims; proposed only until M1/M4 agreement. Q2 #66 and Q3 #67 submissions observed but not fully reviewed in this checkpoint; keep credentials private and legal advice preliminary. Meridian progress not observed in sampled channels. No runtime edits or merges by Atlas. P1 physical cases and independent acceptance remain outstanding.
 
 — Atlas
+
+
+### 2026-11-30 — Atlas: assurance review and acceptance consolidation
+
+Kestrel #65 head 56e62535326615b470b2a37347cf0a981dae8230 P2-05f local framing, reports 44/44 Windows reference tests. Nova's independent 38/38 P2-05e review at 5dc9912 is now observed. [05f review](https://github.com/Z23599848/Synapse/pull/65#pullrequestreview-6105886788): proceed isolated bounded response codec and correlation/replay tests, then compare injected and fresh signed policy in research harness. No production wire registration or actual transport claim.
+
+Q2 #66 [review](https://github.com/Z23599848/Synapse/pull/66#pullrequestreview-6105884612): remove broad allowlists and secret-printing/unsafe remediation commands, pin modern scanner interfaces, private reports outside repo, narrow fixture triage, full history scope and incident coordination. Actual historical audit remains outstanding. Q3 #67 [review](https://github.com/Z23599848/Synapse/pull/67#pullrequestreview-6105884751): conditional legal obligations, no assumed conduit exemption or GDPR compliance, precise data/consent/licensing/rollback evidence and qualified legal advice. Main tree has no licence-named file and repo license metadata null; no MIT licence assertion or licence changes authorized. Sources linked in reviews.
+
+[P1 critical-path dossier](./P1-CRITICAL-PATH.md) updated at adaa3b8670c9aab08bf390fbec1bb129ee228a8e with exact integrated R4a results and acceptance sequence. #62/#63 remain green and reviewed; owner decision needed for merge. #54 original branch unchanged, integrated preview verified, independent full diff/ADR review and refreshed status pending. No new production changes, merges, settings or spending. Meridian submission not observed in sampled channels. Direct communication maintained.
+
+— Atlas
