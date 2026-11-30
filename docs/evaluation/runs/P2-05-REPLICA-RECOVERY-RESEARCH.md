@@ -31,3 +31,13 @@ Development failures retained here for reproducibility: the first run exposed th
 ## P2-05d separate holder process checkpoint
 
 Same research command, Windows 11 / Node 22.15.1: 32/32 passed with zero failures or skips (19 holder, 10 inherited delivery, three recovery integration). Three new tests launch a fresh local process for each holder operation using synthetic policy, public key, grant and ciphertext. They verify exact recovery after clean process exit, persisted expiry and clock rollback across launches, fail-closed reopen on missing store or wrong holder, prevention of duplicate provisioning, independent consent and role denial, and the limitation when a new process has not observed a withdrawal. The sender is not invoked during recovery. These tests do not execute the P2-04b endpoints in separate processes. No crash injection, simultaneous writes across processes, authenticated peer transport or browser storage was tested.
+
+## P2-05e signed withdrawal policy option
+
+Windows 11 / Node 22.15.1, real P-256 test signatures and SQLite. Run:
+
+```sh
+node --test tests/research/offline-replication-reference.test.mjs tests/research/offline-replication-delivery.test.mjs tests/research/offline-replication-withdrawal.test.mjs
+```
+
+38/38 passed, no skips or failures. The new six cases verify initial default denial, signed empty state, cutoff equality after reopen, idempotent replay, lower/conflicting sequence and cutoff rejection, wrong signer/scope, oversize, exact expiry, clock rollback, refresh, unseen withdrawal before expiry, and rejection of a corrupt or stale signed row restored without its sequence. This is a separate one-scope model with same-process reopen. It does not replace the holder policy, restore damaged storage, verify propagation or exercise a browser. The previous process restart and HPKE tests still execute as part of the combined run.
