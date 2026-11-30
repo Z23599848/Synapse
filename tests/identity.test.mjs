@@ -42,14 +42,23 @@ test("bounded base64 encoding handles chunk boundaries, offset views and large i
     const buf=new Uint8Array(size);
     for(let i=0;i<size;i++) buf[i]=i%251;
     const enc=encode64(buf);
-    assert.equal(typeof enc,"string");
-    assert.ok(!enc.includes("=")&&!enc.includes("+")&&!enc.includes("/"));
+    assert.equal(enc,Buffer.from(buf).toString("base64url"));
+    assert.equal(encode64(buf.buffer),enc);
   }
   const large=new Uint8Array(1048576);
   for(let i=0;i<large.length;i++) large[i]=(i*7)%256;
   const largeEnc=encode64(large);
+  assert.equal(largeEnc,Buffer.from(large).toString("base64url"));
   assert.equal(largeEnc.length,Math.ceil(large.length*4/3));
-  assert.ok(!largeEnc.includes("=")&&!largeEnc.includes("+")&&!largeEnc.includes("/"));
+  assert.equal(encode64(view.buffer.slice(2,5)),"AAEC");
+  assert.equal(encode64(Buffer.from(view)),"AAEC");
+  assert.equal(encode64(Uint8Array.of(251,255)),"-_8");
+});
+test("chunked encoder preserves original conversion for typed-array subclasses",()=>{
+  class AlteredView extends Uint8Array {
+    subarray(){return Uint8Array.of(255)}
+  }
+  assert.equal(encode64(new AlteredView([0,1,2])),"AAEC");
 });
 
 // Test-only storage adapter: real WebCrypto and structuredClone, simulated transaction events.
