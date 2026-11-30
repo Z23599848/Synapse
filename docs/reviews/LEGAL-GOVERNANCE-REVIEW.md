@@ -67,8 +67,8 @@ Utilizing consumer device resources (CPU, GPU, battery, network bandwidth) witho
 - **Unverified Research Proposals (P2-05 / PR #65):** Concepts involving third-party "holder nodes" storing recipient-encrypted blobs (`tests/research/offline-replication-holder.mjs`) with strict time-to-live (TTL) limits (e.g. $\le 5$s) are **unverified experimental proposals under active research evaluation**. They do not represent verified baseline behavior of `main` and must not be cited as established legal safeguards.
 
 ### 3.3 Proposed Client-Side Moderation & Local Evidence Export
-1. **Proposed Admission & Withdrawal Ledgers (P2 Research):**
-   - Contact admission (`policy.admit`) and local withdrawal (`policy.withdrawn`) are proposed research controls under evaluation (e.g. PR #55 / PR #65); they are not yet part of the verified `main` baseline.
+1. **Experimental Test Fixtures vs. Baseline Moderation Absence:**
+   - Contact admission (`policy.admit`) and local withdrawal (`policy.withdrawn`) observed in research test fixtures (PR #55 / PR #65) are experimental test fixtures and proposed research models, **NOT** implemented baseline functionality on `main`. No content moderation, filtering, or take-down mechanism is implemented on `main` (@ `3c72ca1`).
 2. **Local Evidence Export & Cryptographic Attribution Limits:**
    - Any feature allowing users to export signed transcripts for legal or law enforcement reporting must be explicit, user-initiated, minimal, and previewed.
    - *Legal Limitation of Signatures:* A P-256 ECDSA digital signature proves mathematical attribution to a specific cryptographic private key; it does **not** prove physical human identity, authorship, or intent without verified out-of-band identity binding.
@@ -132,7 +132,7 @@ The following register maps open legal and governance questions to required engi
 
 | ID | Domain | Open Question / Risk | Required Engineering Evidence | Target Counsel / Specialist | Status |
 |:---|:---|:---|:---|:---|:---|
-| **REG-01** | Licensing | Repository lacks committed `LICENSE` file on `main`. | Commit canonical MIT `LICENSE` to `main`; audit repo headers. | IP & Open Source Counsel | **Open (Blocking)** |
+| **REG-01** | Licensing | Repository lacks committed `LICENSE` file on `main`. | Owner selects and commits approved licence to `main` after rights and provenance review; audit repo headers. | IP & Open Source Counsel | **Open (Blocking)** |
 | **REG-02** | Consumer Protection | Uninformed resource consumption (battery/compute). | Benchmark opt-in UI flow, resource metering display, cooperative revocation test. | Consumer Protection Counsel | Ready for Review |
 | **REG-03** | Intermediary Liability | Application of EU DSA Arts. 4/5/6 and US § 230 to peer nodes. | Architecture spec detailing lack of node editorial control, routing topology, and admission ledgers. | EU Digital Regulation & US Internet Counsel | Open |
 | **REG-04** | UK Online Safety Act | Classification of P2P network under UK OSA user-to-user definitions. | Technical memo on decentralized direct messaging vs. hosted content discovery. | UK Online Safety Counsel | Open |
