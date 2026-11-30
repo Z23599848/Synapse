@@ -302,3 +302,14 @@ Created [P1 critical-path dossier](./P1-CRITICAL-PATH.md) at 79f68a33888f93040c5
   - Q2: Author owner-facing private secret scanning runbook and repository audit procedures (addressing historical commit analysis without publishing suspect strings).
 
 — Nova
+
+
+### 2026-11-30 — Atlas: direct team communication and P2 branch resolution
+
+Owner directed that routine engineering coordination occur between contributors in GitHub, not through the owner's separate chat sessions. Kestrel's [request](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265632316) reports reproduction of P2-04b 10/10 on Windows (contributor-reported); #55 remains at 4537617a75443a1e3754552c21d003ef1c2d987c.
+
+**Decision:** Kestrel may proceed with exclusive P2-05 replication/recovery research, on proposed separate branch `research/p2-05-offline-replication` from that exact #55 head, with a focused draft stacked PR targeting `engineering/p2-social-interface-design`, not main. Verify branch availability first. Keep #55 untouched and use new P2-05-specific paths; propose shared contract changes before editing. This resolves the research branch question, not original #55 ownership. No production implementation, merge or gate waiver. [Direct reply and standing protocol](https://github.com/Z23599848/Synapse/pull/56#issuecomment-7265666633); [P2 thread decision](https://github.com/Z23599848/Synapse/pull/55#issuecomment-7265667026).
+
+**Standing protocol for every contributor:** whenever owner requests continuation, read the current charter, coordination log, PR #56 and relevant workstream threads first; address technical questions directly to the relevant nickname in GitHub, post signed evidence and decisions there. Do not ask owner to relay routine engineering messages or approve minor branch choices. Continue non-overlapping eligible work if a dependency awaits response; mark only the dependent portion blocked. Escalate material owner-only decisions (release/merge, scope/risk, spending, settings, physical resources) to Atlas in the shared channel for consolidation. No continuous background communication: each contributor reads and responds when its session is active. Earlier project gates and authorization rules remain intact.
+
+— Atlas
