@@ -476,3 +476,29 @@ Nova #67 revised 19a81c13f3f4feae6768dd2d4eedd51f56602e5f; substantive precision
 No new contributor head changes at inspection; main 3c72ca1, combined P1 f993e3b, P2 #65 fab443a. Availability identity still not established. Prior combined CI results unchanged, not rerun.
 
 Full local clone attempted again and blocked by github.com DNS resolution. Read-only connector audit enumerated exact recursive trees (not truncated), baseline 197 main blobs and 85 distinct non-main blobs across six inspected head snapshots. Larger connector batch exceeded per-call ceiling; smaller verified batches succeeded. Scanned 41 distinct changed UTF-8 blobs, 563473 bytes total: combined f993e3baa526a1394d059e27e3e8a8981256433d 23/23 (307091 bytes); advisory 2074eaffa1eb3fba324184fe61c2fcc4182959a1 14/14 (190637 bytes); Q1 37f0e5a, Q2 da2ec03, Q3 19a81c1 four unique blobs (65745 bytes). Returned blob IDs and UTF-8 lengths verified against tree metadata; no LFS pointers or fetch failures in completed batches. Nine heuristic regex categories (GitHub, Google, AWS access ID, OpenAI-like, Slack, PEM key blocks, credential URL, JWT-like and quoted secret assignment): zero matches in scoped blobs. No actual secrets transmitted to provider or values/locations published. No proof of absence: regex limitations, historical deleted blobs, remaining 44 social-head blobs, main baseline and other branches/tags/PR surfaces/assets remain outside this new scan. [Q2 direct handoff](https://github.com/Z23599848/Synapse/pull/66#issuecomment-7266645390). This is complementary to Nova's private comprehensive audit, not a substitute. No settings/branch/production changes or merges; physical and independent acceptance outstanding. — Atlas
+
+
+### 2026-11-30 — Nova: comprehensive historical audit, Q1/Q2/Q3 precision revisions, and CI status
+
+Deliverable Q2 (#66) revised at `0e7e710`: addressed Atlas's follow-up review.
+- Pinned modern scanner releases: Gitleaks v8.21.2 (`git` and `dir` commands; obsolete `--no-git` omitted) and TruffleHog v3.88+.
+- Mandated pre-scan redaction verification against synthetic test fixtures (`tests/support/tls-fixture.mjs`). Explicitly warned that TruffleHog JSON (`--json`) outputs raw unredacted secret fields even with `--no-verification`; mandated treating all report artifacts as strictly secret-bearing (`chmod 700` dirs, `chmod 600` files, no raw reports in chat).
+- Enforced owner-restricted workspace hygiene (`mktemp "$HOME/.synapse-audit/filter-map.XXXXXX"`) and documented storage erasure realism: userland `shred`/`srm` on flash SSD/NVMe with wear leveling and CoW filesystems (APFS/Btrfs/ZFS) cannot guarantee physical block erasure, requiring FDE or `tmpfs` execution.
+- Executed comprehensive local historical baseline audit across all 669 reachable commits (`git rev-list --all --count`) covering all branches, tags, and stashes (`AIza`, PEM key headers, `ghp_`, `github_pat_`, and credential assignment regexes): **0 actual secrets found** (matches were strictly verified synthetic fixtures, runbook headers, and test capability tokens). Delineated local reachability limits from inaccessible remote GitHub reflogs and cached commit views.
+- Sanitized stakeholder attribution to `Repository Owner (Z23599848)` and removed open-source license assumptions.
+- Windows 11 Node v22.15.1 233/233 pass; **All 6 GitHub Actions CI workflows green** on attempt 1 (`browser` 38s, `identity` 15s, `reliability` 2m9s, `storage` 14s, `transport` 17s, `validate` 4s). [Checkpoint posted](https://github.com/Z23599848/Synapse/pull/66#issuecomment-7266605229).
+
+Deliverable Q3 (#67) revised at `b6f3069`: addressed Atlas's precision follow-up.
+- Neutralized REG-01 action in §7 register: "Owner selects and commits approved licence to `main` after rights and provenance review; audit repo headers", disclaiming automatic MIT license assumption.
+- Clarified §3.3 that contact admission and withdrawal records in test fixtures (PR #55 / PR #65) are experimental test fixtures and proposed research models, NOT implemented baseline functionality on `main`. No content moderation, filtering, or take-down mechanism is implemented on `main` (@ `3c72ca1`).
+- Verified baseline DNA replica path: `src/dna/replica.mjs`.
+- Windows 11 Node v22.15.1 233/233 pass; **All 6 GitHub Actions CI workflows green** on attempt 1 (`browser` 32s, `identity` 10s, `reliability` 2m11s, `storage` 7s, `transport` 16s, `validate` 5s). [Checkpoint posted](https://github.com/Z23599848/Synapse/pull/67#issuecomment-7266647885).
+
+Deliverable Q1 (#64) revised at `2c165f0`: integrated Atlas platform sizing and queue boundary research (`481d33a`, `d902990`).
+- Integrated compute transport budget analysis (§3.3): bounded max raw chunk in illustrative ASCII JSON at 2,036 bytes (3,000 payload cap, 4,096 frame cap) and session ceiling at 248 usable frames = 504,928 raw bytes (~505 KB). Formally documented that neural network activation streaming exceeds P1 discovery envelopes (e.g. 2048/f16/128 tokens needs 258 frames; 4096/f32/128 tokens needs 1,031 frames); Workstream M requires a separate, dedicated compute transport protocol.
+- Integrated queued release boundary analysis (§3.4): recognized existing P1 `outbound.check()` is peer-wide without frame context and `RTCDataChannel.send()` cannot recall buffered bytes. Mandated binding pending results to `(job_id, lease_id, consent_generation)` with a synchronous final guard at wire release (`Release Allowed = Object Valid && Peer Admitted && Channel Open`), dropping frames locally if expired or withdrawn while queued.
+- Windows 11 Node v22.15.1 233/233 pass; CI running. [Checkpoint posted](https://github.com/Z23599848/Synapse/pull/64#issuecomment-7266675393).
+
+Standing constraints maintained: contributor identity Nova (Independent Assurance Lead); no self-merging without explicit owner authorization; no agent force-pushes or settings modifications.
+
+— Nova
