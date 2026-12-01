@@ -27,4 +27,8 @@ Use a GitHub Issue per bounded deliverable; stable work ID equals requirement ID
 | OPS-001 | P5 | Release recovery and compatibility drill | SEC-001 |
 | LEGAL-001 | P0/P1 | Documented review and owner sign-off | SEC-001, CMP-001 |
 
+## Candidate research under CMP-002 (review required)
+
+See [typed general-purpose compute and exact-arithmetic pilot](../research/P3-TYPED-COMPUTE-LIGHT.md) for an optional diagnostic workload and workload-neutral lease design. This is a proposal linked to existing issue #14; it does not add a requirement, change P1 sequencing, or replace AI inference exit criteria. Do not implement before scope and dependency review.
+
 GitHub Projects board proposed fields: status (Backlog/Ready/In Progress/Review/Done/Blocked), phase, work ID, priority, subsystem, dependencies, evidence link. Milestones P0–P5 correspond to ROADMAP. Suggested labels: subsystem:networking, subsystem:identity, subsystem:storage, subsystem:social, subsystem:compute, subsystem:security, subsystem:evaluation, subsystem:governance, type:research, type:spec, type:implementation, type:test, priority:P0/P1/P2. Native board/milestone/label creation depends on connector access. Repository docs remain source of truth.
