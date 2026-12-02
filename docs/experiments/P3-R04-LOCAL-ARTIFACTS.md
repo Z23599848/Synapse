@@ -14,6 +14,6 @@ Publisher's pinned model page at https://huggingface.co/HuggingFaceTB/SmolLM2-13
 
 ## Verification
 
-Run node --test research/p3-r04/verify-artifacts.test.mjs with Node 22.16.0. Seven synthetic tests cover full bundle, candidate/incomplete/duplicate pins, missing/extra/non-Blob inputs, lengths and hashes, consent/budget, abort, and snapshots. CI workflow runs the dedicated suite, no model download. Results pending at creation. Actual inference and browser device tests remain outstanding.
+Run node --test research/p3-r04/verify-artifacts.test.mjs with Node 22.16.0. Seven synthetic tests cover full bundle, candidate/incomplete/duplicate pins, missing/extra/non-Blob inputs, lengths and hashes, consent/budget, abort, and snapshots. CI workflow runs the dedicated suite, no model download. Dedicated CI passed 7/7 on code head 3251a3e2b14d3d5b45c299c7fe1fdc1cc366eb19 (PR merge test b548116, run 46920505060, job 143600294255); see ../evaluation/runs/P3-R04-20261202-ci.md. Independent review outstanding. Actual inference and browser device tests remain outstanding.
 
 Next: review safetensors parsing and exact model tensor inventory against pinned config; obtain model bytes and complete independently reviewed pins; enforce GPU resource/lifecycle constraints; compare local inference to independent CPU reference. Independent review and owner-authorized merge required. This work does not close AI-001.
