@@ -59,6 +59,7 @@ export function createBufferLedger(device,{consent,signal,maxBytes} = {}) {
     return true;
   }
   function close() {
+    if(closed) return;
     closed=true;
     signal.removeEventListener('abort',close);
     for(const entry of [...active]) release(entry);

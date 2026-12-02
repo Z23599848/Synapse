@@ -76,3 +76,13 @@ test('destroy failure fails closed and records uncertainty',()=>{
   assert.equal(l.stats().destroyFailures,1);assert.equal(l.stats().closed,true);
   assert.equal(b.buffer.destroys,1);
 });
+
+test('multiple destroy failures during close do not recurse or prevent cleanup',()=>{
+  const f=mock(),l=createBufferLedger(f.device,f.options);
+  for(let i=0;i<20;i++) {
+    const a=l.allocate({size:4,usage:8});
+    if(i<19) a.buffer.destroy=()=>{throw Error('destroy failure');};
+  }
+  l.close(); assert.equal(l.stats().destroyFailures,19);
+  assert.equal(l.stats().activeCount,0);assert.equal(f.made[19].destroys,1);
+});
