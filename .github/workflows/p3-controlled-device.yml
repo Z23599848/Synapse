@@ -1,0 +1,20 @@
+name: P3 controlled device research
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r07/**'
+      - 'research/p3-r06/**'
+      - '.github/workflows/p3-controlled-device.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controlled-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test research/p3-r06/gpu-budget.test.mjs research/p3-r07/controlled-device.test.mjs
