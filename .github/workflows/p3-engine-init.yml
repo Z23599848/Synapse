@@ -1,0 +1,23 @@
+name: P3 synthetic engine initialization
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r08/**'
+      - 'research/p3-r07/**'
+      - 'research/p3-r06/**'
+      - 'research/p3-r05/**'
+      - 'research/p3-r03/**'
+      - '.github/workflows/p3-engine-init.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  initialization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test research/p3-r06/gpu-budget.test.mjs research/p3-r07/controlled-device.test.mjs research/p3-r08/initialize.test.mjs
