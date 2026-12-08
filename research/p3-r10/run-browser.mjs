@@ -24,7 +24,8 @@ const server=createServer(async(req,res)=>{
   catch{res.writeHead(500);res.end();}
 });
 let exe;
-for(const path of [process.env.CHROME_BIN,'/usr/bin/chromium','/usr/bin/google-chrome','/usr/bin/google-chrome-stable'].filter(Boolean)){
+for(const path of [process.env.CHROME_BIN,'/usr/bin/chromium','/usr/bin/google-chrome','/usr/bin/google-chrome-stable',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].filter(Boolean)){
   try{await access(path);exe=path;break;}catch{}
 }
 assert.ok(exe,'Chrome/Chromium required');
@@ -53,7 +54,7 @@ try{
   server.listen(0,'127.0.0.1');await once(server,'listening');
   chrome=spawn(exe,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking',
     '--no-first-run','--no-default-browser-check','--enable-unsafe-webgpu','--enable-unsafe-swiftshader',
-    '--use-angle=swiftshader','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+    '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   chrome.on('error',()=>{});
   const port=await until(async()=>{try{return (await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];}catch{return false;}},10000);
   const info=await (await fetch('http://127.0.0.1:'+port+'/json/version')).json();
@@ -80,5 +81,5 @@ try{
   for(const p of pending.values())clearTimeout(p.timer);
   ws?.close();
   if(chrome&&chrome.exitCode===null){chrome.kill('SIGKILL');await Promise.race([once(chrome,'exit'),pause(2000)]);}
-  server.closeAllConnections();await new Promise(r=>server.close(r));await rm(profile,{recursive:true,force:true});
+  server.closeAllConnections();await new Promise(r=>server.close(r));await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
