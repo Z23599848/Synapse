@@ -38,4 +38,6 @@ No runtime implementation or P2 completion claim follows from this experiment. A
 
 ## Run evidence
 
-Pending the first exact-head GitHub Actions run. Record the commit, workflow run, case results, maximum generated wire size, and aggregate stored bytes here after execution. Preserve a failed or superseded run as history rather than replacing it.
+The first Chromium run passed all nine cases on PR head 307ecfa5a0f163eb77d64ea5e41e95a8a5321ae8. GitHub Actions run [48216444812](https://github.com/Z23599848/Synapse/actions/runs/48216444812) checked out merge ref 3e24ca2f1016d8c25dee3b795ba4cc1d9a748d72, combining that head with base 2ff259e9cf19a0470fea341d44330d45af0ac29a. Runtime was Node 22.16.0 and Chrome 158.0.8127.88 on Ubuntu 26.04.
+
+The run confirmed the two-tab conflict path retried at attempts 0, 0, then 1. Maximum generated profile wire size was 975 bytes. With 32 rows including a removal tombstone, active stored wires used 30,215 bytes. The product runtime was unchanged.
