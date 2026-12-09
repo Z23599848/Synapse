@@ -17,4 +17,9 @@ node --experimental-global-webcrypto --test research/p3-r12/leased-shard.test.mj
 SYNAPSE_GPU_LAB=1 node research/p3-r12/run-browser.mjs
 ```
 
+## Verification
+- CI (`ubuntu-26.04`, Node `22.16.0`, `Chrome/158.0.8127.88`, PR #96 merge test `6414757` of `5a1d767`): all `10/10` PR workflows passed, including `P3 Paxos-leased WebGPU inference` (run `48208408088`, job `147978098142`: `validate_foundation.py` passed, `31/31` unit tests across R09/R11/R12/consensus/leases, and `3`-tab WebGPU + `PeerLab` failover passed with `recoveryElapsedMs: 4939`, `recoveredLatenciesMs: [4911.6, 9.9, 12.1]`, `96/96` logits `maxAbsoluteError: 8.446022867203418e-8`, `resultHash: 73e57727b70f054a017337750d9c4de4d8cbea78e6be500c7cd12b61fd4a63f3`, `activeCountAfterClose: 0` on all 3 tabs).
+- Local Windows (Node `22.15.1`, `Chrome/158.0.8127.37`): `31/31` unit tests and `3`-tab browser failover passed (`recoveryElapsedMs: 11861.9`, `96/96` logits `maxAbsoluteError: 8.446022867203418e-8`).
+- See [P3-R12 verification run](../evaluation/runs/P3-R12-20261209-ci.md) for all 10 run IDs.
+
 Limitations: synthetic 2-layer model (`hidden_size: 8`), software fallback WebGPU (`google`/`swiftshader`), single-host 3-tab WebRTC, CFT within closed pinned membership (not BFT), no trained weights, and no gate closure. Independent review and owner-authorized merge required.
