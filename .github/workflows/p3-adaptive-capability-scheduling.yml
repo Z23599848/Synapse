@@ -1,0 +1,24 @@
+name: P3 adaptive capability scheduling
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r14/**'
+      - 'research/p3-r13/**'
+      - 'research/p3-r12/**'
+      - 'src/consensus/**'
+      - '.github/workflows/p3-adaptive-capability-scheduling.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adaptive-capability-scheduling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: python3 tools/validate_foundation.py
+      - run: node --experimental-global-webcrypto --test research/p3-r14/adaptive-scheduler.test.mjs research/p3-r13/spot-check.test.mjs research/p3-r12/leased-shard.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs research/p3-r09/cpu-reference.test.mjs research/p3-r11/shard-protocol.test.mjs
+      - run: SYNAPSE_GPU_LAB=1 node research/p3-r14/run-browser.mjs
