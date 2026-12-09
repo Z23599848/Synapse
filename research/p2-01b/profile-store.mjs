@@ -54,6 +54,14 @@ function requireConsent(allow) {
   }
 }
 
+function requireAuthorization(authorize) {
+  if (typeof authorize !== 'function') throw new TypeError('profile authorization callback required');
+  const value = authorize();
+  if (value !== true || (value && typeof value.then === 'function')) {
+    throw new Error('profile-observation-denied');
+  }
+}
+
 function readClock(clock, highWaterMs) {
   const now = clock();
   if (!Number.isSafeInteger(now) || now < 0) throw new Error('invalid-clock');
@@ -276,22 +284,32 @@ function enforceQuota(rows) {
   if (total > MAX_SCOPE_WIRE_BYTES) throw new Error('profile-scope-quota-exceeded');
 }
 
-async function commitSnapshot(db, before, after, hooks) {
+async function commitSnapshot(db, before, after, hooks, authorizeBeforePut) {
   const transaction = strictWriteTransaction(db);
   const done = transactionDone(transaction);
   const objectStore = transaction.objectStore(STORE_NAME);
-  const current = await requestValue(objectStore.get(before.scopeKey));
-  if (!current || JSON.stringify(current) !== JSON.stringify(before)) {
+  try {
+    const current = await requestValue(objectStore.get(before.scopeKey));
+    if (!current || JSON.stringify(current) !== JSON.stringify(before)) {
+      await done;
+      return false;
+    }
+    hooks?.beforePut?.();
+    authorizeBeforePut();
+    objectStore.put(after);
+    if (hooks?.abortAfterPut === true) {
+      hooks.abortAfterPut = false;
+      transaction.abort();
+    }
     await done;
-    return false;
+    return true;
+  } catch (error) {
+    try {
+      transaction.abort();
+    } catch {}
+    await done.catch(() => {});
+    throw error;
   }
-  objectStore.put(after);
-  if (hooks?.abortAfterPut === true) {
-    hooks.abortAfterPut = false;
-    transaction.abort();
-  }
-  await done;
-  return true;
 }
 
 function sortedRows(rows) {
@@ -354,16 +372,19 @@ export async function openProfileStore({
     await verifyStoredRows(state);
     return state;
   };
-  const commit = async (mutator) => {
+  const commit = async (mutator, authorize = () => true) => {
     ensureOpen();
     for (let attempt = 0; attempt < 3; attempt++) {
       requireConsent(allow);
+      requireAuthorization(authorize);
       const before = await loadVerified();
       const snapshot = cloneState(before);
       const now = readClock(clock, snapshot.clockHighWaterMs);
       await testHooks?.afterSnapshot?.({revision: snapshot.revision, attempt});
+      requireAuthorization(authorize);
       const result = await mutator(snapshot, now);
       requireConsent(allow);
+      requireAuthorization(authorize);
       const commitTime = readClock(clock, snapshot.clockHighWaterMs);
       if (!Number.isSafeInteger(snapshot.revision + 1)) throw new Error('profile-revision-exhausted');
       const after = {
@@ -373,7 +394,10 @@ export async function openProfileStore({
         rows: sortedRows(result.rows ?? snapshot.rows)
       };
       enforceQuota(after.rows);
-      const committed = await commitSnapshot(db, before, after, testHooks);
+      const committed = await commitSnapshot(db, before, after, testHooks, () => {
+        requireConsent(allow);
+        requireAuthorization(authorize);
+      });
       if (!committed) continue;
       requireConsent(allow);
       return result.value;
@@ -382,9 +406,9 @@ export async function openProfileStore({
   };
 
   return Object.freeze({
-    async observe(wire, {rootPeerId, readmit = false} = {}) {
+    async observe(wire, {rootPeerId, readmit = false, authorize = () => true} = {}) {
       assertFingerprint(rootPeerId, 'root-peer-id');
-      if (typeof readmit !== 'boolean') throw new TypeError('invalid-readmit-flag');
+      if (typeof readmit !== 'boolean' || typeof authorize !== 'function') throw new TypeError('invalid-observe-options');
       return commit(async (state, now) => {
         const verified = await verifyProfileWire(wire, {networkId, rootPeerId, nowMs: now});
         requireConsent(allow);
@@ -410,7 +434,7 @@ export async function openProfileStore({
         if (existingIndex === -1) rows.push(row);
         else rows[existingIndex] = row;
         return {rows, value: {applied: true, reason: row.kind, revision: state.revision + 1}};
-      });
+      }, authorize);
     },
 
     async read(rootPeerId) {
