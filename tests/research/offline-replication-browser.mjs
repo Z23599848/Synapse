@@ -1,5 +1,6 @@
 // Run: set CHROME_BIN to a local Chromium/Chrome executable, then node this file.
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
@@ -7,10 +8,12 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { createP204bReplicaFixture } from "./offline-replication-p204b-adapter.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const page = "/tests/research/offline-replication-browser-page.mjs";
-const routes = new Set([page, "/src/identity/identity.mjs", "/src/transport/session.mjs"]);
+const indexeddbModule = "/tests/research/offline-replication-indexeddb.mjs";
+const routes = new Set([page, indexeddbModule, "/src/identity/identity.mjs", "/src/transport/session.mjs"]);
 const server = createServer(async (req, res) => {
   if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -31,7 +34,8 @@ for (const candidate of candidates) {
 }
 assert.ok(exe, "Set CHROME_BIN to the local Chromium/Chrome executable");
 const profile = await mkdtemp(join(tmpdir(), "synapse-replica-chrome-"));
-let chrome, ws;
+let chrome, ws, deliveryFixture;
+const browserContexts = [], browserTargets = [];
 const pending = new Map();
 let serial = 0;
 const cmd = (method, params = {}, sessionId, timeout = 15_000) => new Promise((resolve, reject) => {
@@ -40,6 +44,32 @@ const cmd = (method, params = {}, sessionId, timeout = 15_000) => new Promise((r
   pending.set(id, { resolve, reject, timer });
   ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
 });
+async function openContextPage(browserContextId) {
+  const { targetId } = await cmd("Target.createTarget", { url: "about:blank", browserContextId });
+  browserTargets.push(targetId);
+  const { sessionId } = await cmd("Target.attachToTarget", { targetId, flatten: true });
+  await cmd("Page.enable", {}, sessionId);
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const origin = new URL(url).origin;
+  await cmd("Page.navigate", { url }, sessionId);
+  const deadline = Date.now() + 10_000;
+  let loaded = false;
+  while (!loaded && Date.now() < deadline) {
+    const current = await cmd("Runtime.evaluate", { expression: "location.origin", returnByValue: true }, sessionId);
+    loaded = current.result.value === origin;
+    if (!loaded) await pause(50);
+  }
+  assert.ok(loaded, "isolated research page did not load on loopback");
+  return { targetId, sessionId };
+}
+async function invokePage(target, method, value) {
+  const expression = `import(${JSON.stringify(indexeddbModule)}).then(m => m.${method}(${JSON.stringify(value)}))`;
+  const result = await cmd("Runtime.evaluate", {
+    expression, awaitPromise: true, returnByValue: true,
+  }, target.sessionId, 30_000);
+  if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+}
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -105,8 +135,67 @@ try {
   }
   assert.ok(result.result.value[1].cases.includes("missing snapshot denies"));
   assert.ok(result.result.value[1].cases.includes("stale snapshot denies recovery"));
-  console.log(JSON.stringify({ browser: info.Browser, cases: result.result.value }));
+
+  deliveryFixture = await createP204bReplicaFixture();
+  const { browserContextId: holderContext } = await cmd("Target.createBrowserContext");
+  browserContexts.push(holderContext);
+  const { browserContextId: recipientContext } = await cmd("Target.createBrowserContext");
+  browserContexts.push(recipientContext);
+
+  const holderFirstPage = await openContextPage(holderContext);
+  const tamperedScope = {
+    ...deliveryFixture.scope,
+    digest: (deliveryFixture.scope.digest[0] === "A" ? "B" : "A") +
+      deliveryFixture.scope.digest.slice(1),
+  };
+  await assert.rejects(invokePage(holderFirstPage, "putReplica", {
+    scope: tamperedScope, wire: deliveryFixture.wire,
+  }), /grant scope mismatch/);
+  const stored = await invokePage(holderFirstPage, "putReplica", {
+    scope: deliveryFixture.scope, wire: deliveryFixture.wire,
+  });
+  assert.equal(stored.stored, true);
+  assert.deepEqual(await invokePage(holderFirstPage, "putReplica", {
+    scope: deliveryFixture.scope, wire: deliveryFixture.wire,
+  }), stored, "identical replica write was not idempotent");
+  assert.equal(stored.byteLength, Buffer.byteLength(deliveryFixture.wire, "utf8"));
+  assert.equal(stored.digest, deliveryFixture.scope.digest);
+
+  await cmd("Target.closeTarget", { targetId: holderFirstPage.targetId });
+  const holderSecondPage = await openContextPage(holderContext);
+  const recovered = await invokePage(holderSecondPage, "getReplica", deliveryFixture.scope);
+  assert.ok(recovered);
+  assert.equal(recovered.wire, deliveryFixture.wire, "IndexedDB page-reopen recovery");
+  assert.equal(recovered.digest, deliveryFixture.scope.digest);
+
+  const isolatedPage = await openContextPage(recipientContext);
+  const isolatedRead = await invokePage(isolatedPage, "getReplica", deliveryFixture.scope);
+  assert.equal(isolatedRead, null, "separate BrowserContext shared IndexedDB state");
+
+  const receipt = await deliveryFixture.acceptRecovered(recovered.wire);
+  assert.equal(receipt.plaintextBytes, 512);
+  assert.equal(receipt.recipientRows, 1);
+  assert.equal(receipt.senderStateBeforeReceipt, "sent-unconfirmed");
+  assert.equal(receipt.receiptStatus, "acknowledged");
+  assert.equal(receipt.senderStateAfterReceipt, "acknowledged");
+  console.log(JSON.stringify({
+    browser: info.Browser,
+    cases: result.result.value,
+    indexeddb: {
+      isolatedBrowserContexts: 2,
+      pageReopenRecoveredBytes: recovered.byteLength,
+      isolatedContextRead: isolatedRead,
+      p204bAcceptanceReceipt: receipt,
+    },
+  }));
 } finally {
+  for (const targetId of browserTargets) {
+    try { await cmd("Target.closeTarget", { targetId }, undefined, 3_000); } catch {}
+  }
+  for (const browserContextId of browserContexts) {
+    try { await cmd("Target.disposeBrowserContext", { browserContextId }, undefined, 3_000); } catch {}
+  }
+  deliveryFixture?.dispose();
   ws?.close();
   for (const entry of pending.values()) clearTimeout(entry.timer);
   chrome?.kill();
