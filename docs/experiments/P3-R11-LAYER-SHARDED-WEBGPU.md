@@ -19,4 +19,9 @@ node --test research/p3-r11/shard-protocol.test.mjs
 SYNAPSE_GPU_LAB=1 node research/p3-r11/run-browser.mjs
 ```
 
+## Verification
+- CI run `48193208159` (job `147926111746`, `ubuntu-26.04`, Node `22.16.0`, `Chrome/158.0.8127.88`, PR merge test `0fd425c` of `7c80ec0`): `10/10` unit tests (`R11` + `R09`) and `3/3` two-browser WebGPU + WebRTC scenarios passed (`96/96` logits compared, `maxAbsoluteError: 8.446022867203418e-8`, `tokenLatenciesMs: [17.9, 8.9, 7.4]`, Host `activeCount: 37 -> 0`, Worker `activeCount: 32 -> 0`, worker-revoke and malformed-activation negative scenarios both failed closed with `activeCount: 0`).
+- Local Windows run (Node `22.15.1`, `Chrome/158.0.8127.37`): `38/38` R06–R09 + R11 unit tests and `3/3` two-browser scenarios passed (`maxAbsoluteError: 8.446022867203418e-8`, `tokenLatenciesMs: [38.9, 24.4, 28.1]`).
+- See [P3-R11 verification run](../evaluation/runs/P3-R11-20261209-ci.md) for full details.
+
 Limitations: synthetic 2-layer model (`hidden_size: 8`), software fallback WebGPU (`google`/`swiftshader`), same-host two-tab loopback WebRTC only, no trained model weights, no WAN churn, no physical GPU acceleration, and no gate closure. Independent review and owner-authorized merge required.
