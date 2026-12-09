@@ -1,0 +1,67 @@
+name: P2-05 offline replica research
+
+on:
+  push:
+    branches:
+      - research/p2-05-offline-replication
+    paths:
+      - '.github/workflows/p2-05-offline-replication.yml'
+      - 'src/identity/identity.mjs'
+      - 'src/transport/session.mjs'
+      - 'tests/research/offline-replication-browser*.mjs'
+      - 'tests/research/offline-replication-indexeddb.mjs'
+      - 'tests/research/offline-replication-p204b-adapter.mjs'
+      - 'tests/research/offline-replication-reference.test.mjs'
+      - 'tests/research/offline-replication-delivery.test.mjs'
+      - 'tests/research/offline-replication-withdrawal.test.mjs'
+      - 'tests/research/offline-replication-framing.test.mjs'
+      - 'docs/evaluation/runs/P2-05-REPLICA-RECOVERY-RESEARCH.md'
+  pull_request:
+    branches:
+      - engineering/p2-social-interface-design
+    paths:
+      - '.github/workflows/p2-05-offline-replication.yml'
+      - 'src/identity/identity.mjs'
+      - 'src/transport/session.mjs'
+      - 'tests/research/offline-replication-browser*.mjs'
+      - 'tests/research/offline-replication-indexeddb.mjs'
+      - 'tests/research/offline-replication-p204b-adapter.mjs'
+      - 'tests/research/offline-replication-reference.test.mjs'
+      - 'tests/research/offline-replication-delivery.test.mjs'
+      - 'tests/research/offline-replication-withdrawal.test.mjs'
+      - 'tests/research/offline-replication-framing.test.mjs'
+      - 'docs/evaluation/runs/P2-05-REPLICA-RECOVERY-RESEARCH.md'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-replica:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.16.0
+
+      - name: Show browser and runtime versions
+        run: |
+          node --version
+          google-chrome --version
+
+      - name: Run replica and delivery reference suites
+        run: >-
+          node --test
+          tests/research/offline-replication-reference.test.mjs
+          tests/research/offline-replication-delivery.test.mjs
+          tests/research/offline-replication-withdrawal.test.mjs
+          tests/research/offline-replication-framing.test.mjs
+
+      - name: Run Chromium WebRTC research harness
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: node tests/research/offline-replication-browser.mjs
