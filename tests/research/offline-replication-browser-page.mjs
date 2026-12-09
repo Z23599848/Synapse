@@ -3,6 +3,14 @@ import { authenticatedPeerBinding, PeerLab } from "../../src/transport/session.m
 
 const check = (condition, message) => { if (!condition) throw Error(message); };
 const exactKeys = (value, keys) => value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).join(",") === keys.join(",");
+const decodeWire = (value, size) => {
+  if (typeof value !== "string" || value.length !== Math.ceil(size * 4 / 3) ||
+      !/^[A-Za-z0-9_-]+$/.test(value)) throw Error("Invalid replica object encoding");
+  const raw = atob(value.replaceAll("-", "+").replaceAll("_", "/"));
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  if (bytes.length !== size || encode64(bytes) !== value) throw Error("Noncanonical replica object encoding");
+  return bytes;
+};
 const utf = text => new TextEncoder().encode(text);
 const alg = { name: "ECDSA", hash: "SHA-256" };
 const grantDomain = "synapse/research/p2-05/replica-grant/v1";
@@ -150,7 +158,7 @@ export async function runReplicaBrowser() {
               state.trace.push("grant-verified");
               decision = liveDecision(op, peer);
               if (decision === "allowed" && op === "put") {
-                const decoded = decode64(body.wire, size);
+                const decoded = decodeWire(body.wire, size);
                 check(decoded.length === size && encode64(decoded) === body.wire, "object encoding");
                 let objectDigest;
                 try { objectDigest = await digest(decoded); }
@@ -240,7 +248,7 @@ export async function runReplicaBrowser() {
             check(body.grantDigest === grantDigest && body.objectDigest === grant.digest &&
               body.length === size, "object binding");
             if (entry.operation === "get") {
-              const returned = decode64(body.wire, size);
+              const returned = decodeWire(body.wire, size);
               check(encode64(returned) === body.wire && body.wire === encode64(wire),
                 "byte equality");
             } else {
