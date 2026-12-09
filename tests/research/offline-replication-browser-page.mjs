@@ -40,6 +40,7 @@ export async function runReplicaBrowser() {
     const state = {
       closed: false, label: null, pending: new Map(), seenRequests: new Set(), issuedRequests: new Set(),
       replyEnqueued: 0, replyWireReleases: 0, outboundWaiting: false, releaseOutbound: null,
+      trace: [], statuses: [], clientError: null,
       deferOutboundCheck: false, afterDigest: null, afterStoreCommit: null,
     };
     const caller = new PeerLab(identity, holder.peerId);
@@ -60,7 +61,7 @@ export async function runReplicaBrowser() {
       state.closed = true;
       for (const entry of state.pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(Error("session closed before response"));
+        entry.reject(Error(`session closed before response [${state.statuses.slice(-4).join("|")} trace=${state.trace.join("|")} client=${state.clientError ?? ""}]`));
       }
       state.pending.clear();
     }
@@ -118,6 +119,7 @@ export async function runReplicaBrowser() {
           return policy();
         }
         target.protocol.setDiscoveryHandler(async payload => {
+          state.trace.push("handler-start");
           const req = JSON.parse(payload);
           check(JSON.stringify(req) === payload && exactKeys(req, ["v", "type", "id", "body"]) &&
             req.v === 0 && ["REPLICA_PUT", "REPLICA_GET"].includes(req.type), "request fixture");
@@ -143,11 +145,13 @@ export async function runReplicaBrowser() {
               check(exactKeys(body.grant, grantFields) && JSON.stringify(body.grant) === JSON.stringify(grant), "grant scope");
               check(await verify(recipient.publicKey,
                 [grantDomain, "put/get", ...grantFields.map(key => body.grant[key])], body.signature), "grant signature");
+              state.trace.push("grant-verified");
               decision = liveDecision(op, peer);
               if (decision === "allowed" && op === "put") {
                 const decoded = decode64(body.wire, size);
                 check(decoded.length === size && encode64(decoded) === body.wire, "object encoding");
                 const objectDigest = await digest(decoded);
+                state.trace.push("digest-complete");
                 if (state.afterDigest) {
                   const boundary = state.afterDigest;
                   state.afterDigest = null;
@@ -196,11 +200,15 @@ export async function runReplicaBrowser() {
           observations.push(decision);
           const response = JSON.stringify({ v: 0, type: "REPLICA_RESULT", id, body: result });
           payloadSizes.push(utf(response).length);
+          state.trace.push(`pre-enqueue:${decision}:${result.status}`);
           target.protocol.sendDiscovery(response);
           state.replyEnqueued++;
+          state.trace.push("enqueued");
         });
         caller.protocol.setDiscoveryHandler(payload => {
+          try {
           const parsed = JSON.parse(payload);
+          state.trace.push("client-response");
           check(JSON.stringify(parsed) === payload && exactKeys(parsed, ["v", "type", "id", "body"]),
             "result canonical");
           const entry = state.pending.get(parsed.id);
@@ -232,6 +240,10 @@ export async function runReplicaBrowser() {
             }
           }
           entry.resolve(body.status);
+          } catch (error) {
+            state.clientError = error?.message ?? String(error);
+            throw error;
+          }
         });
       }
       for (const link of links) attach(link);
