@@ -69,3 +69,18 @@ node tests/research/offline-replication-browser.mjs
 ```
 
 Both modes passed (five requests injected control, seven fresh snapshot). Both used actual WebRTC with verified root bindings. Wrong-role get and put were denied. The sender link was closed before exact ciphertext recovery. Observed maxima were 2,574 payload bytes and 2,739 received frame bytes in both modes. Missing and stale snapshots denied only in the snapshot candidate. Known withdrawal denied in both modes. All exercised cases ran on one host, in one renderer page, using separate peer connections, fixture state and local snapshot installation. No physical device/WAN, persistent IndexedDB or end-to-end P2-04 receipt evidence from this harness. The 56/56 local reference tests remain separate.
+## P2-05j async liveness and session-boundary checkpoint
+
+Research code head `36d3fb3a64d7e71ec10f249e11d97951ca8476e1`; [GitHub Actions run 48228555278](https://github.com/Z23599848/Synapse/actions/runs/48228555278). Ubuntu 24.04, Node 22.16.0, Chrome 158.0.8127.88. The four-file reference suite passed 56/56. The Chromium WebRTC harness passed in both modes: 24 requests in injected-control and 25 in fresh-snapshot. Maximum discovery payload was 2,574 bytes and maximum received frame was 2,739 bytes.
+
+The browser fixture exercises these boundaries on actual authenticated WebRTC peer bindings:
+
+- A deterministic async boundary changes control withdrawal or grant expiry during object-digest work. The put returns opaque unavailable and does not commit a row.
+- A second boundary changes policy immediately after the in-memory store commit. The current reply remains unavailable; after policy is restored, a retry returns stored.
+- Before committing or queuing a successful reply, the handler rechecks authenticated peer binding, grant expiry and the active policy. The client checks the exact canonical request/result key sets, response operation, status, grant/object binding, length and recovered bytes.
+- Replay IDs and request counts are scoped and bounded to 16 per authenticated session. A duplicate ID is denied within its session, a fresh authenticated session gets a fresh replay budget, and the seventeenth unique request is denied without growing the server set.
+- A response is placed into the existing outbound authorization queue, then the session is closed while authorization is pending. The test observes one queued response, zero wire releases, a cancelled pending request and cleared pending state.
+
+The browser fixture uses its own exact-size canonical decoder for the 1,536-byte replica object; the identity helper retains its smaller encoded-field cap. The result measures enqueue separately from actual frame receipt.
+
+This remains a one-host, one-renderer research harness with synthetic principals, an in-memory holder row, local snapshot installation and a fixture clock. It does not exercise persistent IndexedDB, isolated browser contexts, physical/WAN paths, cross-process concurrency or an actual P2-04b receipt. Policy timing leakage remains open even though denial response shapes are uniform. No shared contract, production registration, gate or phase verdict changed.
