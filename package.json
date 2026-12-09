@@ -8,14 +8,15 @@
     "node": ">=22.15.1"
   },
   "scripts": {
-    "test": "node --experimental-global-webcrypto --test tests/identity.test.mjs tests/transport.test.mjs tests/benchmark.test.mjs tests/discovery.test.mjs tests/introductions.test.mjs tests/dna.test.mjs tests/cdn.test.mjs tests/cdn-repair.test.mjs tests/dna-storage.test.mjs tests/returning.test.mjs tests/release.test.mjs tests/rendezvous.test.mjs tests/routes.test.mjs tests/capabilities.test.mjs tests/provider-trust.test.mjs tests/consensus.test.mjs",
-    "test:consensus": "node --experimental-global-webcrypto --test tests/consensus.test.mjs",
+    "test": "node --experimental-global-webcrypto --test tests/identity.test.mjs tests/transport.test.mjs tests/benchmark.test.mjs tests/discovery.test.mjs tests/introductions.test.mjs tests/dna.test.mjs tests/cdn.test.mjs tests/cdn-repair.test.mjs tests/dna-storage.test.mjs tests/returning.test.mjs tests/release.test.mjs tests/rendezvous.test.mjs tests/routes.test.mjs tests/capabilities.test.mjs tests/provider-trust.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs",
+    "test:consensus": "node --experimental-global-webcrypto --test tests/consensus.test.mjs tests/consensus-leases.test.mjs",
     "test:identity": "node --experimental-global-webcrypto --test tests/identity.test.mjs",
     "test:transport": "node --experimental-global-webcrypto --test tests/transport.test.mjs tests/benchmark.test.mjs",
     "test:discovery": "node --experimental-global-webcrypto --test tests/discovery.test.mjs tests/introductions.test.mjs tests/rendezvous.test.mjs tests/routes.test.mjs tests/capabilities.test.mjs tests/provider-trust.test.mjs",
     "test:dna": "node --experimental-global-webcrypto --test tests/dna.test.mjs tests/cdn.test.mjs tests/cdn-repair.test.mjs tests/dna-storage.test.mjs",
     "test:browser": "node tests/browser/webrtc-smoke.mjs",
     "test:browser:paxos": "node tests/browser/paxos-webrtc-smoke.mjs",
+    "test:browser:paxos-peerlab": "node tests/browser/paxos-peerlab-smoke.mjs",
     "test:browser:reliability": "node tests/browser/webrtc-reliability.mjs",
     "test:browser:dna": "node tests/browser/dna-storage-smoke.mjs",
     "validate:foundation": "python tools/validate_foundation.py"
