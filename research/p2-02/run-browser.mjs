@@ -404,7 +404,7 @@ try {
   await connectPair(A, B, identityA.peerId, identityB.peerId, origin);
   const secondProfile = await evaluate(
     A.sessionId,
-    "window.__p2ProfileExchange.makeProfile({seq: 2, alias: 'persisted-after-reconnect'})"
+    "window.__p2ProfileExchange.makeProfile({seq: 2, alias: 'persisted-reconnect'})"
   );
   const secondReceive = success(await safe(
     A,
@@ -416,7 +416,7 @@ try {
     B,
     'window.__p2ProfileExchange.read(' + JSON.stringify(identityA.peerId) + ')'
   );
-  assert.equal(success(connectedRead).alias, 'persisted-after-reconnect');
+  assert.equal(success(connectedRead).alias, 'persisted-reconnect');
   await endPair(A, B);
   await evaluate(B.sessionId, 'window.__p2ProfileExchange.closeStore()');
   await evaluate(B.sessionId, 'window.__p2ProfileExchange.openStore()');
@@ -424,7 +424,7 @@ try {
     B,
     'window.__p2ProfileExchange.read(' + JSON.stringify(identityA.peerId) + ')'
   );
-  assert.equal(success(reopenedRead).alias, 'persisted-after-reconnect');
+  assert.equal(success(reopenedRead).alias, 'persisted-reconnect');
   cases.push('strict IndexedDB close and reopen');
 
   const beforeStale = await scope(B);
@@ -454,7 +454,7 @@ try {
     B,
     'window.__p2ProfileExchange.read(' + JSON.stringify(identityA.peerId) + ')'
   );
-  assert.equal(success(afterStaleReopen).alias, 'persisted-after-reconnect');
+  assert.equal(success(afterStaleReopen).alias, 'persisted-reconnect');
 
   await connectPair(A, B, identityA.peerId, identityB.peerId, origin);
   const withdrawal = await evaluate(
