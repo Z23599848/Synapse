@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Synapse fixed synthetic WebGPU lab</title>
+<h1>Synapse fixed synthetic WebGPU lab</h1>
+<p>Runs three synthetic tokens using the local software WebGPU adapter. No model downloads, no remote jobs. Close the page to stop.</p>
+<button id="run">Run local experiment</button><button id="stop" disabled>Cancel</button>
+<pre id="result">Not started</pre>
+<script type="module">
+import {runSyntheticWebGPU} from './experiment.mjs';
+let controller;
+const run=document.getElementById('run'),stop=document.getElementById('stop'),out=document.getElementById('result');
+run.addEventListener('click',async()=>{
+  run.disabled=true;stop.disabled=false;controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),30000);
+  out.textContent='Running';
+  try{out.textContent=JSON.stringify({status:'passed',...(await runSyntheticWebGPU({consent:true,signal:controller.signal}))});}
+  catch(e){out.textContent=JSON.stringify({status:'failed',error:String(e.message),evidence:e.evidence??null});}
+  finally{clearTimeout(timer);stop.disabled=true;}
+});
+stop.addEventListener('click',()=>controller?.abort());
+addEventListener('pagehide',()=>controller?.abort());
+</script></html>

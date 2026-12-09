@@ -1,0 +1,14 @@
+# P3-R07 — controlled DenseEngine device-interface research (#81)
+
+Proposed offline research stacked on #80 exact head 1e00615be86b89b3d2c3b00d806653d58ad7cdd1. CMP-001, AI-001, SEC-002, EVAL-001; refs #13/#15/#20/#21/#79, ADR-0002. No product changes, GPU acquisition, inference or gate closure.
+
+## Source inspection and design
+Pinned Pooled DenseEngine (blob 1fbf68dd9126958157bfad5be17a8779c5295445), compile.js, wgsl/prune.js and wgsl/coop.js use createBuffer, command encoders, bind groups/layouts, shaders, asynchronous compute pipelines, queue submit/writeBuffer/onSubmittedWorkDone, and validation error scopes. probeUnpack writes __unpackOk. Explicit allowlisted facade supplies these calls, routes createBuffer to R06 ledger, retains only owned-buffer references for writes, charges operation/submission/write byte ceilings, closes on revoke, lost device, uncaptured error, call failure or limit violation. Expected scoped validation errors are returned for feature probe compatibility. No actual DenseEngine invocation or proof that all runtime paths work.
+
+## Boundaries and limitations
+Trusted local device and engine code only; this is NOT a sandbox. Raw buffers, encoders, pipelines and bind groups retain their native interfaces; no control of encoder dispatch counts, command contents, arbitrary object mutation, direct buffer mapping or already-submitted work. Raw buffer destroy calls do not reclaim ledger budget; teardown may call destroy again (WebGPU destroy is idempotent); ledger live bytes are a logical upper bound until close. No guaranteed physical memory release or immediate cancellation. No real GPU validation, device acquisition, full consent UI, time/energy limits, CPU resource caps or verified model. GPU async validation and shader complexity require later review. Error scopes may return validation errors to trusted upstream probe, not a general error suppression policy. Capability and limits passed by trusted local caller; no peer-provided arbitrary code. No model execution authorization.
+
+## Verification
+node --test research/p3-r07/controlled-device.test.mjs on Node 22.16.0. Twelve synthetic mock-device tests and dedicated CI; pending at creation. Parent #80 exact head 1e00615be86b89b3d2c3b00d806653d58ad7cdd1: CI run 46923100401, job 143610006710, PR merge 5934294, actual logs 10/10 tests passed, zero failures. #78 final head 73f5486df4352be4ae9943c9245de1eaca4e40d0: run 46921803214, job 143605100472, PR merge 743f5b3, actual logs 9/9 passed. Both remain draft.
+
+Next: review exact model/config/tokenizer pins and safe tensor handoff; integrate facade into an explicit local synthetic engine initialization harness, check dispatch and context/token/time limits, validate WebGPU browser on a consented device. Independent review and owner-approved merge required. No AI-001 or CMP-001 closure.

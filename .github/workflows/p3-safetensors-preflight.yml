@@ -1,0 +1,19 @@
+name: P3 Safetensors preflight research
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r05/**'
+      - '.github/workflows/p3-safetensors-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test research/p3-r05/preflight.test.mjs
