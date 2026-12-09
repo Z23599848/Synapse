@@ -21,4 +21,8 @@ npm run test:browser:paxos
 - `tests/consensus.test.mjs`: `12/12` passed (happy path, dueling proposers, Phase 2a highest-ballot adoption, `1/3` & `2/5` crash tolerance, `2/3` crash fail-closed, partition/heal, durable acceptor restart, Multi-Paxos 1-RTT steady state, leader failover with partial acceptance, `NO_OP` gap recovery + `SYNC_REQUEST`, wire/security rejections, and 35 seeded randomized chaos rounds with zero safety violations).
 - `tests/browser/paxos-webrtc-smoke.mjs`: `3/3` real 3-tab WebRTC scenarios passed (`steadyState3of3`: `39.24 ms`, `leaderPrepareSent: 1`, `committedCount: 3`; `failover2of3`: `174.63 ms`, `newLeader: peer-b`, `committedCount: 4`; `subQuorum1of3FailClosed`: rejected with `no quorum`).
 
+## CI results (`ubuntu-26.04`, Node `v24.22.3`, `Chrome/158.0.8127.88`)
+- Code head `bcef830beae5f4b48594a1f4d12cc6ea2553f76f` (PR #92 merge test `906f84c`): all `7/7` PR workflows passed, including `Paxos consensus tests` (run `48202511963`, job `147958150737`: `validate_foundation.py` passed, `12/12` `tests/consensus.test.mjs`, and `3/3` `tests/browser/paxos-webrtc-smoke.mjs` with `steadyState3of3: 23.06 ms` / `failover2of3: 186.56 ms`).
+- See [Paxos CI verification run](../evaluation/runs/PAXOS-20261209-ci.md) for all 7 run IDs.
+
 Limitations: crash-fault tolerant (CFT) within closed pinned membership only (not BFT), static voter list, single-host Chromium tabs in browser test, and no production runtime wiring. Independent review and owner-authorized merge required.
