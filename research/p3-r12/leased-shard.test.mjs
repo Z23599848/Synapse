@@ -11,6 +11,7 @@ import {
   encodeLeasedActivation,
   LEASED_SHARD_PROTOCOL,
   MAX_LEASED_FRAME_BYTES,
+  runWithAuthorizedWorkerLease,
   sha256LogitsHex
 } from './leased-shard.mjs';
 
@@ -263,4 +264,22 @@ test('sha256LogitsHex computes deterministic 64-char hex digest', async () => {
   const h2 = await sha256LogitsHex([[0.1, 0.2], [0.3, 0.4]]);
   assert.match(h1, /^[a-f0-9]{64}$/);
   assert.equal(h1, h2);
+});
+
+test('worker discards an in-flight result when its lease is revoked before publish', async () => {
+  const lease = {status: 'active', owner: 'worker-b', epoch: 3};
+  const coordinator = {getLease: () => ({...lease})};
+  const leaseArgs = {jobId: 'job-1', shardId: 'layer-1', workerId: 'worker-b', leaseEpoch: 3};
+  let releaseCompute;
+  let published = false;
+  const result = runWithAuthorizedWorkerLease(
+    coordinator,
+    leaseArgs,
+    () => new Promise((resolve) => { releaseCompute = resolve; })
+  ).then(() => { published = true; });
+
+  lease.status = 'revoked';
+  releaseCompute({stale: true});
+  await assert.rejects(result, /lease-not-active:revoked/);
+  assert.equal(published, false);
 });

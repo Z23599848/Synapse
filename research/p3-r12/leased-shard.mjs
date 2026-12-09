@@ -180,6 +180,18 @@ export function assertAuthorizedWorkerLease(coordinator, {jobId, shardId, worker
   return {authorized: true, lease};
 }
 
+export async function runWithAuthorizedWorkerLease(coordinator, leaseArgs, operation) {
+  if (typeof operation !== 'function') {
+    throw new TypeError('Worker operation callback required');
+  }
+  assertAuthorizedWorkerLease(coordinator, leaseArgs);
+  const result = await operation();
+  // GPU work may finish after an asynchronously delivered revoke. Do not let
+  // that stale result escape to the host under the old epoch.
+  assertAuthorizedWorkerLease(coordinator, leaseArgs);
+  return result;
+}
+
 export async function sha256LogitsHex(logitsBatch) {
   if (!Array.isArray(logitsBatch) || logitsBatch.length === 0) {
     throw new TypeError('Non-empty logitsBatch array required');

@@ -10,6 +10,7 @@ import {hostInventory, syntheticShardFile, workerInventory} from '../p3-r11/shar
 import {
   assertAuthorizedWorkerLease,
   encodeLeasedActivation,
+  runWithAuthorizedWorkerLease,
   sha256LogitsHex
 } from './leased-shard.mjs';
 
@@ -138,8 +139,11 @@ export async function runLeasedWorkerShard({
         };
       }
 
-      assertAuthorizedWorkerLease(coordinator, {jobId, shardId, workerId: localPeerId, leaseEpoch});
-      const h1 = await engine.runHidden(frame.hidden, pos);
+      const h1 = await runWithAuthorizedWorkerLease(
+        coordinator,
+        {jobId, shardId, workerId: localPeerId, leaseEpoch},
+        () => engine.runHidden(frame.hidden, pos)
+      );
       signal.throwIfAborted();
 
       const ok = mux.send(
@@ -245,7 +249,12 @@ export async function runLeasedHostWithFailover({
       for (let pos = 0; pos < tokens.length; pos++) {
         signal.throwIfAborted();
         const t0 = performance.now();
-        const h0 = await engine.embedRun(tokens[pos], pos);
+        const leaseArgs = {jobId, shardId, workerId, leaseEpoch};
+        const h0 = await runWithAuthorizedWorkerLease(
+          coordinator,
+          leaseArgs,
+          () => engine.embedRun(tokens[pos], pos)
+        );
         signal.throwIfAborted();
 
         const sent = mux.send(
@@ -280,7 +289,11 @@ export async function runLeasedHostWithFailover({
           throw Object.assign(err, {completedTokens: pos});
         }
 
-        const logits = await engine.headFromHidden(reply.hidden);
+        const logits = await runWithAuthorizedWorkerLease(
+          coordinator,
+          leaseArgs,
+          () => engine.headFromHidden(reply.hidden)
+        );
         signal.throwIfAborted();
         tokenLatenciesMs.push(Number((performance.now() - t0).toFixed(3)));
         logitsList.push(Array.from(logits));
