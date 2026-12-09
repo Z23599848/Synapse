@@ -27,6 +27,8 @@ npm run test:browser:paxos
 
 Limitations: crash-fault tolerant (CFT) within closed pinned membership only (not BFT), static voter list, single-host Chromium tabs in browser test, and no production runtime wiring. Independent review and owner-authorized merge required.
 
-## Storage restore follow-up (pending verification)
+## Storage restore follow-up — 2026-12-09
 
-The current branch adds strict, atomic validation of persisted acceptor snapshots so malformed or inconsistent records fail closed without partially replacing live state. This follow-up is newer than the local and CI results above; those results do not cover this change. Exact-head verification is pending.
+Code commit `d346b40ee9007bbc96ccfb84802b3cff947bc117` adds strict, atomic validation of persisted acceptor snapshots so malformed or inconsistent records fail closed without partially replacing live state. A regression case covers ballot inconsistency, duplicate slots, invalid leader-promise bounds, and preservation of the original state after rejected restores.
+
+Local verification on Windows (Node `v22.15.1`, Python `3.13.6`, Chrome `158.0.8127.37`): `npm.cmd test` passed `246/246`; `python tools/validate_foundation.py` passed (`20` requirements, `22` work items, `4` negative checks); `npm.cmd run test:browser:paxos` passed all `3/3` three-tab WebRTC scenarios (steady state `57.95 ms`, failover `208.43 ms`, sub-quorum failed closed). Browser evidence is one physical host. Exact-head GitHub CI is pending.
