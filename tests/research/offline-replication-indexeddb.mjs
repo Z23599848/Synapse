@@ -18,12 +18,14 @@ function sameGrant(left, right) {
     grantFields.every(key => left[key] === right[key]);
 }
 function scopeValues(scope) {
-  if (!exact(scope, ["network", "holder", "id", "digest", "grant", "signature", "recipientSpki", "now"]) ||
-      !networkPattern.test(scope.network) || !networkPattern.test(scope.holder) ||
-      !idPattern.test(scope.id) || !networkPattern.test(scope.digest) ||
-      !Number.isSafeInteger(scope.now) || scope.now < 0) {
-    throw Error("invalid replica scope");
+  if (!exact(scope, ["network", "holder", "id", "digest", "grant", "signature", "recipientSpki", "now"])) {
+    throw Error("invalid replica scope shape");
   }
+  if (!networkPattern.test(scope.network)) throw Error("invalid replica network encoding");
+  if (!networkPattern.test(scope.holder)) throw Error("invalid replica holder encoding");
+  if (!idPattern.test(scope.id)) throw Error("invalid replica id encoding");
+  if (!networkPattern.test(scope.digest)) throw Error("invalid replica digest encoding");
+  if (!Number.isSafeInteger(scope.now) || scope.now < 0) throw Error("invalid replica clock");
   return {
     key: JSON.stringify([scope.network, scope.holder, scope.id]),
     network: scope.network,
