@@ -25,8 +25,9 @@ node tests/browser/ops-release-drill-smoke.mjs
 ```
 
 ## Verification
-- Local Windows (`Node v22.15.1`, `Chrome/158.0.8127.37`): `tests/ops-release-drill.test.mjs` + `tests/release.test.mjs` (`7/7` passed) and `tests/browser/ops-release-drill-smoke.mjs` passed (`operatorTerminated: true`, `survivingQuorumSize: 2`, `incidentFreezeReason: 'incident-frozen'`, `publishBlockedDuringFreeze: 'release-frozen-incident'`, `rollbackActiveSequence: 1`, `v1VerifiedAfterRollback: true`, `v2RejectedAfterRollback: true`, `v3VerifiedAfterPatch: true`, `v1RejectedAfterPatch: true`, `protocol1Compatible: false`, `protocol2Compatible: true`, `revokedSequences: [2]`, `activeSequence: 3`, `bitIdenticalSnapshotsAcrossSurvivingTabs: true`).
-- CI evidence will be reconciled in `docs/evaluation/runs/P5-OPS-20261209-ci.md` once PR checks complete.
+- CI (`ubuntu-26.04`, `Node v24.22.3`, `Google Chrome 158.0.8127.88`, PR #105 merge ref `e020597` of `26ed4ad`): `P5 release governance and operator shutdown drill` passed in `24s` (run `48217576740`, job `148009250652`: `validate_foundation.py` passed, `25/25` unit tests passed across release governance/release verification/consensus/leases, and `tests/browser/ops-release-drill-smoke.mjs` passed across 3 Chromium tabs with `operatorTerminated: true`, `survivingQuorumSize: 2`, `incidentFreezeReason: 'incident-frozen'`, `publishBlockedDuringFreeze: 'release-frozen-incident'`, `rollbackActiveSequence: 1`, `v1VerifiedAfterRollback: true`, `v2RejectedAfterRollback: true`, `v3VerifiedAfterPatch: true`, `v1RejectedAfterPatch: true`, `protocol1Compatible: false`, `protocol2Compatible: true`, `revokedSequences: [2]`, `activeSequence: 3`, `bitIdenticalSnapshotsAcrossSurvivingTabs: true`).
+- Local Windows (`Node v22.15.1`, `Chrome/158.0.8127.37`): `validate_foundation.py` (`20` requirements, `22` work items, `4` negative checks), `25/25` unit tests, and `tests/browser/ops-release-drill-smoke.mjs` passed.
+- See [P5 OPS verification run](../evaluation/runs/P5-OPS-20261209-ci.md) for run, job, and blob metadata.
 
 ## Limitations
 - Closed 3-peer Multi-Paxos quorum (`CFT`) over localhost WebRTC (`iceServers: []`); open Internet NAT traversal / TURN fallback and hardware-backed offline release signing ceremonies remain separate work items. No gate closure without owner sign-off.
