@@ -383,13 +383,13 @@ export async function runReplicaBrowser() {
         "close cancels pending request before wire release");
       cases.push("queued reply is distinct from wire release; close cancels pending request");
 
-      if (mode === "fresh-snapshot") await install(2, 1000, 4000);
+      if (mode === "fresh-snapshot") await install(2, 1000, 2000);
       else localWithdrawal = true;
       check(await request(getLink, "get") === "unavailable" &&
         observations.at(-1) === "known-withdrawal", "known withdrawal");
       cases.push("known withdrawal denies recovery");
       if (mode === "fresh-snapshot") {
-        clock = 4000;
+        clock = 2000;
         check(await request(getLink, "get") === "unavailable" &&
           observations.at(-1) === "policy-unavailable", "stale snapshot");
         cases.push("stale snapshot denies recovery");
