@@ -36,7 +36,7 @@ export async function runReplicaBrowser() {
   const grantDigest = await digest(utf(JSON.stringify([grantDomain, "put/get", ...grantFields.map(key => grant[key])])));
   const active = [];
   const report = [];
-  async async function pair(identity, { deferOutbound = false } = {}) {
+  async function pair(identity, { deferOutbound = false } = {}) {
     const state = {
       closed: false, pending: new Map(), seenRequests: new Set(), issuedRequests: new Set(),
       replyEnqueued: 0, replyWireReleases: 0, outboundWaiting: false, releaseOutbound: null,
