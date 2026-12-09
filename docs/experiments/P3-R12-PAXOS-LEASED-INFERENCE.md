@@ -22,4 +22,11 @@ SYNAPSE_GPU_LAB=1 node research/p3-r12/run-browser.mjs
 - Local Windows (Node `22.15.1`, `Chrome/158.0.8127.37`): `31/31` unit tests and `3`-tab browser failover passed (`recoveryElapsedMs: 11861.9`, `96/96` logits `maxAbsoluteError: 8.446022867203418e-8`).
 - See [P3-R12 verification run](../evaluation/runs/P3-R12-20261209-ci.md) for all 10 run IDs.
 
+## Lease-revocation fencing follow-up
+
+Follow-up commit `9a91f27c9fb9893f88cef43a907a5a0b29f56841` closes an async time-of-check/time-of-use gap: worker shard computation and host embedding/head computation now recheck that the same owner and lease epoch remain active after each awaited operation completes. If a revoke is observed during computation, the result is discarded before it can be sent or included in the run. A regression test revokes the lease while worker computation is pending and verifies that no publish continuation runs.
+
+- Local Windows focused verification: `32/32` tests passed across R12 leased-shard, consensus, consensus-leases, R09 CPU reference and R11 shard protocol; `python tools/validate_foundation.py` passed (`20` requirements, `22` work items, `4` negative checks); `node --check` passed for `experiment.mjs` and `leased-shard.mjs`.
+- Browser lab status: a rerun timed out waiting for lease epoch 2. The same timeout reproduced at unchanged baseline `d9d9dbbf49fd0f755af7bfd0e8c9c1f8038d721c`; diagnostics showed only epoch 1 active and no observed revoke commit or epoch-2 activation. Thus this is recorded as an existing local harness/environment failure, and browser behavior on the follow-up commit remains pending exact-head CI.
+
 Limitations: synthetic 2-layer model (`hidden_size: 8`), software fallback WebGPU (`google`/`swiftshader`), single-host 3-tab WebRTC, CFT within closed pinned membership (not BFT), no trained weights, and no gate closure. Independent review and owner-authorized merge required.
