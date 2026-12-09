@@ -37,4 +37,17 @@ No runtime files, dependency versions, or public profile policies are changed by
 
 ## Run evidence
 
-Pending the first exact-head GitHub Actions run. Record the implementation commit, PR merge ref, workflow run, cases, byte measurements, and environment after execution. Preserve failures and superseded runs as history.
+The latest exact-code-head browser run passed:
+
+- Implementation commit: `52ebe24f3f68709c85b755ebb8f316d699c6282c`.
+- PR merge ref used by that run: `60a55176b046b58e38564105f9841fd0ece6f418`.
+- [GitHub Actions run #48221446337](https://github.com/Z23599848/Synapse/actions/runs/48221446337) passed on Ubuntu 26.04 with Node 22.16.0 and Chrome 158.0.8127.88.
+- Two browser contexts on one host, two independently generated identities, authenticated P1 WebRTC LabChannel, and strict IndexedDB.
+- All ten cases listed above passed. The run recorded a 991-byte profile, a 1,624-byte discovery envelope, and a 2,851-byte transport frame against limits of 1,024, 3,000, and 4,096 bytes respectively. The final row was sequence 3 with kind `withdrawn`.
+
+Superseded failures are retained for traceability:
+
+- Run [#48220470019](https://github.com/Z23599848/Synapse/actions/runs/48220470019), implementation commit `96c1846baee044c6b5e7531781325c7cbe06ca65`, failed at the wrong-root assertion. The adapter rejected the profile before send with `invalid-profile-fields`; the harness had expected the verifier's later `profile-root-pin-mismatch` label. The assertion was corrected to the actual fail-closed result.
+- Run [#48220627685](https://github.com/Z23599848/Synapse/actions/runs/48220627685), implementation commit `00419699fcd94e6760b6d25206a8c8cf0b1710a8`, reached the second-profile case and rejected its fixture as `invalid-active-profile`. The alias exceeded the 24-character schema limit; it was shortened to `persisted-reconnect`.
+
+The passing run validates this research harness only. It does not establish DiscoveryNode integration, P2 acceptance, production readiness, or closure of the P1 gate.
