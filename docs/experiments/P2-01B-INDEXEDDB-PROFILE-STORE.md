@@ -11,6 +11,7 @@ P2-01b proposes a bounded, opt-in local store for verified peer profiles. The de
 - Incoming profile wires are size checked, required to be canonical JSON, checked against the network and root pins, and verified with the root's P-256 signature before storage.
 - A single scope row carries a monotonic revision, clock high-water mark, and root-sorted profile rows. Reads revalidate persisted profile signatures.
 - Mutations use IndexedDB read/write transactions with strict durability, compare the stored snapshot before replacing it, and retry conflicts at most three times.
+- Profile observation accepts an optional synchronous per-operation authorization callback. It is rechecked after verification and immediately before the row put inside the transaction, so a peer-specific receive policy can remain separate from local storage consent.
 - Consent is checked on open and around profile verification and commit. A failed consent check, signature check, clock check, quota check, or transaction does not intentionally advance the scope revision.
 - Removal replaces a profile wire with a compact tombstone. Tombstones count toward the 32-row limit and need explicit readmission at a higher sequence.
 - Active profile wires are limited to 1,024 UTF-8 bytes each; the scope limit is 32,768 active-wire bytes and 32 rows including tombstones.

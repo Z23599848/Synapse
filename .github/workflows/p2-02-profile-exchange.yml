@@ -1,0 +1,28 @@
+name: P2-02 authenticated profile exchange research
+on:
+  pull_request:
+    branches: [codex/p2-01b-indexeddb-pr94]
+    paths:
+      - 'research/p2-02/**'
+      - 'research/p2-01b/profile-store.mjs'
+      - '.github/workflows/p2-02-profile-exchange.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  authenticated-profile-exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SYNAPSE_P2_PROFILE_EXCHANGE_LAB: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify runtime
+        run: node --version && google-chrome --version
+      - name: Two-context signed profile exchange over real WebRTC and IndexedDB
+        run: node research/p2-02/run-browser.mjs
