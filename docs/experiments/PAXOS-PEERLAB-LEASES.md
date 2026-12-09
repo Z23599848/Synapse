@@ -21,4 +21,8 @@ npm run test:browser:paxos-peerlab
 - `npm.cmd test`: `251/251` passed (`0` failed).
 - `tests/browser/paxos-peerlab-smoke.mjs`: `3/3` scenarios passed (`authenticatedLeaseQuorum`: `96.52 ms`, `lease-active-conflict` rejected; `failoverAndReassign2of3`: `304.52 ms`, 5 slots, `completed`, `spoofRejectedTotal: 0`; `indexedDbReloadDurability`: persisted round `2`, `5` accepted entries survived full `Page.reload`, stale round-1 `PREPARE` rejected with `NACK`).
 
+## CI results (`ubuntu-26.04`, Node `v24.22.3`, `Chrome/158.0.8127.88`)
+- Code head `9e1872123095dc3475dc94d6fcf1118bd45d9697` (PR #94 merge test `70633df`): run `48207162161` / job `147973854998` passed in 13s (`validate_foundation.py` passed, `18/18` consensus + lease unit tests, and `3/3` authenticated `PeerLab` + IndexedDB reload browser scenarios with `authenticatedLeaseQuorum: 25.46 ms`, `failoverAndReassign2of3: 200.85 ms`, `persistedRound: 2`, `acceptedCount: 5`).
+- See [Paxos PeerLab verification run](../evaluation/runs/PAXOS-PEERLAB-20261209-ci.md) for full run evidence.
+
 Limitations: CFT within closed pinned membership only (not BFT against compromised insiders), single-host Chromium tabs in browser test, and no production runtime wiring. Independent review and owner-authorized merge required.
