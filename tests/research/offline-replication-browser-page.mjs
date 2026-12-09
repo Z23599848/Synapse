@@ -66,7 +66,7 @@ export async function runReplicaBrowser() {
     }
     check(authenticatedPeerBinding(caller.protocol) === null, "binding before authentication");
     await caller.accept(await target.answer(await caller.offer()));
-    check(caller.channel && target.channel, "channels missing after signaling");
+    await until(() => caller.channel && target.channel);
     caller.channel.addEventListener("close", closeSession, { once: true });
     target.channel.addEventListener("close", closeSession, { once: true });
     await until(() => caller.state === "ready" && target.state === "ready");
