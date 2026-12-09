@@ -1,0 +1,23 @@
+name: P3 layer-sharded WebGPU experiment
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r11/**'
+      - 'research/p3-r10/**'
+      - 'research/p3-r09/**'
+      - 'research/p3-r08/**'
+      - '.github/workflows/p3-layer-sharded-webgpu.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  layer-sharded-webgpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: node --test research/p3-r11/shard-protocol.test.mjs research/p3-r09/cpu-reference.test.mjs
+      - run: SYNAPSE_GPU_LAB=1 node research/p3-r11/run-browser.mjs

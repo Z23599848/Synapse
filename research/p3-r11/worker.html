@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Synapse P3-R11 Worker Peer (Layer 1 Only)</title>
+<h1>Synapse P3-R11 Worker Peer</h1>
+<p>Holds layer 1 only (no embeddings, no LM head). Connects to Host peer over local RTCPeerConnection.</p>
+<label><input type="checkbox" id="consent"> Consent to local synthetic WebGPU shard</label>
+<button id="stop" disabled>Cancel</button>
+<pre id="result">Idle</pre>
+<script type="module">
+import {runWorkerPeer} from './experiment.mjs';
+
+const out = document.getElementById('result');
+const stop = document.getElementById('stop');
+const consentEl = document.getElementById('consent');
+
+let pc = null;
+let dc = null;
+let controller = null;
+let dcPromise = null;
+
+function waitIceComplete(conn) {
+  if (conn.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const onState = () => {
+      if (conn.iceGatheringState === 'complete') {
+        conn.removeEventListener('icegatheringstatechange', onState);
+        resolve();
+      }
+    };
+    conn.addEventListener('icegatheringstatechange', onState);
+    setTimeout(() => {
+      conn.removeEventListener('icegatheringstatechange', onState);
+      resolve();
+    }, 4000);
+  });
+}
+
+function resetRtc() {
+  controller?.abort();
+  try { dc?.close(); } catch {}
+  try { pc?.close(); } catch {}
+  pc = null;
+  dc = null;
+  controller = null;
+  dcPromise = null;
+}
+
+window.p3R11Worker = {
+  async acceptOffer(offerJson) {
+    resetRtc();
+    out.textContent = 'Answering';
+    pc = new RTCPeerConnection({iceServers: []});
+    dcPromise = new Promise((resolve, reject) => {
+      pc.addEventListener('datachannel', (ev) => {
+        const ch = ev.channel;
+        if (ch.label !== 'synapse-p3-shard') {
+          reject(new Error('unexpected datachannel label'));
+          return;
+        }
+        dc = ch;
+        if (ch.readyState === 'open') return resolve(ch);
+        ch.addEventListener('open', () => resolve(ch), {once: true});
+        ch.addEventListener('error', () => reject(new Error('worker datachannel error')), {once: true});
+      }, {once: true});
+    });
+    await pc.setRemoteDescription(JSON.parse(offerJson));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await waitIceComplete(pc);
+    return JSON.stringify(pc.localDescription);
+  },
+  async run({sessionId, consent, faultMode = 'none'} = {}) {
+    if (consent === true) consentEl.checked = true;
+    if (!consentEl.checked) {
+      const res = {status: 'failed', error: 'explicit local experiment consent required', evidence: null};
+      out.textContent = JSON.stringify(res);
+      return res;
+    }
+    stop.disabled = false;
+    controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    out.textContent = 'Running';
+    try {
+      const ch = await dcPromise;
+      const result = await runWorkerPeer({
+        consent: true,
+        signal: controller.signal,
+        channel: ch,
+        sessionId,
+        faultMode
+      });
+      const payload = {status: 'passed', ...result};
+      out.textContent = JSON.stringify(payload);
+      return payload;
+    } catch (e) {
+      const payload = {status: 'failed', error: String(e.message), evidence: e.evidence ?? null};
+      out.textContent = JSON.stringify(payload);
+      return payload;
+    } finally {
+      clearTimeout(timer);
+      stop.disabled = true;
+      resetRtc();
+    }
+  },
+  close: resetRtc
+};
+
+stop.addEventListener('click', () => controller?.abort());
+addEventListener('pagehide', resetRtc);
+</script>
+</html>

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/Nehanth/pooled",
+  "revision": "45b5ee275a8754a37fce4a6ce174f31e4a216ef4",
+  "license": "MIT",
+  "entrypoints": [
+    "engine/dense.js",
+    "engine/tokenizer.js"
+  ],
+  "files": [
+    {
+      "path": "engine/dense.js",
+      "gitBlobSha1": "1fbf68dd9126958157bfad5be17a8779c5295445"
+    },
+    {
+      "path": "engine/tokenizer.js",
+      "gitBlobSha1": "7fb33f223a5ea631731ae62a6eb3d347270668ec"
+    },
+    {
+      "path": "engine/safetensors.js",
+      "gitBlobSha1": "1a6a77395609b9f59cd8c2f4c0467f46aecab120"
+    },
+    {
+      "path": "engine/wgsl/base.js",
+      "gitBlobSha1": "13c777d420c57e580502d59dbdd1d164b524af5a"
+    },
+    {
+      "path": "engine/compile.js",
+      "gitBlobSha1": "a622db75102bdff3087addbc5005952c482b3993"
+    },
+    {
+      "path": "engine/wgsl/prune.js",
+      "gitBlobSha1": "cdcfde1790452f759454fb42e77a5451d1e78a5e"
+    },
+    {
+      "path": "engine/wgsl/coop.js",
+      "gitBlobSha1": "e418929976e3fce761746197566b13d37b89b5fb"
+    },
+    {
+      "path": "engine/gguf.js",
+      "gitBlobSha1": "31d5b1181d2fc6c1b414fa9aacda3ffdd8ecfad7"
+    },
+    {
+      "path": "engine/wgsl/dense.js",
+      "gitBlobSha1": "0ee3b88ee3af22678459d8aa212bbcae0d3ee47f"
+    },
+    {
+      "path": "LICENSE",
+      "gitBlobSha1": "f11d06652c95bcd52bc912de12c6f8066673083e"
+    }
+  ]
+}
