@@ -1,0 +1,30 @@
+name: Paxos PeerLab and lease tests
+on:
+  pull_request:
+    paths:
+      - 'src/consensus/**'
+      - 'lab/paxos-peerlab/**'
+      - 'tests/consensus.test.mjs'
+      - 'tests/consensus-leases.test.mjs'
+      - 'tests/browser/paxos-peerlab-smoke.mjs'
+      - 'package.json'
+      - '.github/workflows/consensus-peerlab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consensus-peerlab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version && python3 --version
+      - name: Foundation validation
+        run: python3 tools/validate_foundation.py
+      - name: Consensus and lease unit suites
+        run: node --experimental-global-webcrypto --test tests/consensus.test.mjs tests/consensus-leases.test.mjs
+      - name: Real 3-tab Chromium authenticated PeerLab + IndexedDB quorum test
+        run: node tests/browser/paxos-peerlab-smoke.mjs
