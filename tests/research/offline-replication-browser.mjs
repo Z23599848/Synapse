@@ -89,6 +89,22 @@ try {
   }, sessionId, 120_000);
   if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
   assert.deepEqual(result.result.value.map(mode => mode.mode), ["injected-control", "fresh-snapshot"]);
+  const requiredCases = [
+    "policy rechecked after async digest",
+    "policy rechecked after store commit before reply",
+    "queued reply is distinct from wire release; close cancels pending request",
+    "replay and request state are capped at 16 per session",
+    "recipient recovers ciphertext after sender disconnect",
+    "known withdrawal denies recovery",
+  ];
+  for (const mode of result.result.value) {
+    for (const testCase of requiredCases) assert.ok(mode.cases.includes(testCase), `${mode.mode}: ${testCase}`);
+    assert.equal(mode.deferredReply.queued, 1);
+    assert.equal(mode.deferredReply.released, 0);
+    assert.ok(mode.wireReplies >= 1);
+  }
+  assert.ok(result.result.value[1].cases.includes("missing snapshot denies"));
+  assert.ok(result.result.value[1].cases.includes("stale snapshot denies recovery"));
   console.log(JSON.stringify({ browser: info.Browser, cases: result.result.value }));
 } finally {
   ws?.close();
