@@ -1,0 +1,31 @@
+name: P2 social E2EE and Paxos mailbox
+on:
+  pull_request:
+    paths:
+      - 'src/social/**'
+      - 'src/consensus/**'
+      - 'src/identity/**'
+      - 'src/transport/**'
+      - 'lab/social-e2ee/**'
+      - 'tests/social.test.mjs'
+      - 'tests/browser/social-e2ee-smoke.mjs'
+      - '.github/workflows/social-e2ee.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  social-e2ee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version && python3 --version
+      - name: Foundation validation
+        run: python3 tools/validate_foundation.py
+      - name: Social, consensus, and lease unit suites
+        run: node --experimental-global-webcrypto --test tests/social.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs
+      - name: Real 3-tab Chromium E2EE, IndexedDB reload, and Multi-Paxos offline mailbox smoke test
+        run: node tests/browser/social-e2ee-smoke.mjs
