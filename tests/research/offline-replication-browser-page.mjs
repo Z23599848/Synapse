@@ -40,7 +40,7 @@ export async function runReplicaBrowser() {
     const state = {
       closed: false, label: null, pending: new Map(), seenRequests: new Set(), issuedRequests: new Set(),
       replyEnqueued: 0, replyWireReleases: 0, outboundWaiting: false, releaseOutbound: null,
-      trace: [], statuses: [], clientError: null,
+      trace: [], statuses: [], clientError: null, handlerError: null,
       deferOutboundCheck: false, afterDigest: null, afterStoreCommit: null,
     };
     const noteStatus = status => { if (state.statuses.length < 12) state.statuses.push(String(status)); };
@@ -62,7 +62,7 @@ export async function runReplicaBrowser() {
       state.closed = true;
       for (const entry of state.pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(Error(`session closed before response [${state.statuses.slice(-4).join("|")} trace=${state.trace.join("|")} client=${state.clientError ?? ""}]`));
+        entry.reject(Error(`session closed before response [${state.statuses.slice(-4).join("|")} trace=${state.trace.join("|")} client=${state.clientError ?? ""} handler=${state.handlerError ?? ""}]`));
       }
       state.pending.clear();
     }
@@ -120,6 +120,7 @@ export async function runReplicaBrowser() {
           return policy();
         }
         target.protocol.setDiscoveryHandler(async payload => {
+          try {
           state.trace.push("handler-start");
           const req = JSON.parse(payload);
           check(JSON.stringify(req) === payload && exactKeys(req, ["v", "type", "id", "body"]) &&
@@ -207,6 +208,10 @@ export async function runReplicaBrowser() {
           target.protocol.sendDiscovery(response);
           state.replyEnqueued++;
           state.trace.push("enqueued");
+          } catch (error) {
+            state.handlerError = error?.message ?? String(error);
+            throw error;
+          }
         });
         caller.protocol.setDiscoveryHandler(payload => {
           try {
