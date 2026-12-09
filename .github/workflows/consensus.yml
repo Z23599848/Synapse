@@ -1,0 +1,25 @@
+name: Paxos consensus tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consensus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version && python3 --version
+      - name: Foundation validation
+        run: python3 tools/validate_foundation.py
+      - name: Consensus unit and fault-injection suite
+        run: node --experimental-global-webcrypto --test tests/consensus.test.mjs
+      - name: Real 3-tab Chromium WebRTC Multi-Paxos quorum test
+        run: node tests/browser/paxos-webrtc-smoke.mjs

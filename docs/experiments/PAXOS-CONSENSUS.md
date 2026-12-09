@@ -1,0 +1,24 @@
+# Paxos consensus experiment (#91)
+
+Proposed candidate subsystem on `engineering/paxos-consensus` targeting `main` per [ADR-0007](../decisions/0007-paxos-consensus.md). Refs #14 (`CMP-002`), #18 (`AI-004`), #10 (`STO-002`), #19 (`SEC-001`), #20 (`SEC-002`), #21 (`EVAL-001`). No production integration or gate closure.
+
+## Implementation
+- `src/consensus/ballot.mjs`: `(round, proposerId)` ballot total ordering, `NO_OP` gap sentinel, and canonical key-sorted finite JSON serialization.
+- `src/consensus/wire.mjs`: fail-closed `synapse.paxos.v1` wire framing (`<= 4096` bytes UTF-8, `<= 1024` byte values, bounded slots `0..255`, exact schema per message type, pinned `clusterId` and `allowedPeers`).
+- `src/consensus/storage.mjs`: synchronous `createMemoryAcceptorStore` (with snapshot/restore for crash-restart verification) and optional browser `createIndexedDBAcceptorStore` (`durability: 'strict'`).
+- `src/consensus/paxos.mjs`: `BasicPaxosNode` (single-decree Phase 1a/1b, Phase 2a/2b, NACK, Learner) and `MultiPaxosNode` (leader election, gap/`NO_OP` recovery, 1-RTT steady-state log commits, failover, and `SYNC_REQUEST`/`DECIDE` catch-up).
+- `lab/paxos/`: 3-tab WebRTC `RTCDataChannel` Multi-Paxos quorum laboratory (`index.html`, `app.mjs`).
+
+## Verification commands
+```sh
+python tools/validate_foundation.py
+npm test
+npm run test:consensus
+npm run test:browser:paxos
+```
+
+## Local results (Node v22.15.1, Chrome/158.0.8127.37)
+- `tests/consensus.test.mjs`: `12/12` passed (happy path, dueling proposers, Phase 2a highest-ballot adoption, `1/3` & `2/5` crash tolerance, `2/3` crash fail-closed, partition/heal, durable acceptor restart, Multi-Paxos 1-RTT steady state, leader failover with partial acceptance, `NO_OP` gap recovery + `SYNC_REQUEST`, wire/security rejections, and 35 seeded randomized chaos rounds with zero safety violations).
+- `tests/browser/paxos-webrtc-smoke.mjs`: `3/3` real 3-tab WebRTC scenarios passed (`steadyState3of3`: `39.24 ms`, `leaderPrepareSent: 1`, `committedCount: 3`; `failover2of3`: `174.63 ms`, `newLeader: peer-b`, `committedCount: 4`; `subQuorum1of3FailClosed`: rejected with `no quorum`).
+
+Limitations: crash-fault tolerant (CFT) within closed pinned membership only (not BFT), static voter list, single-host Chromium tabs in browser test, and no production runtime wiring. Independent review and owner-authorized merge required.
