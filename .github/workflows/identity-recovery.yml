@@ -1,0 +1,28 @@
+name: ID-002 Paxos guardian recovery and collision resolution
+on:
+  pull_request:
+    paths:
+      - 'src/identity/paxos-recovery.mjs'
+      - 'lab/identity-recovery/**'
+      - 'tests/identity-recovery.test.mjs'
+      - 'tests/browser/identity-recovery-smoke.mjs'
+      - '.github/workflows/identity-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version && python3 --version
+      - name: Foundation validation
+        run: python3 tools/validate_foundation.py
+      - name: Identity recovery and consensus unit suites
+        run: node --experimental-global-webcrypto --test tests/identity-recovery.test.mjs tests/identity.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs
+      - name: Real 3-tab Chromium guardian recovery and collision smoke test
+        run: node tests/browser/identity-recovery-smoke.mjs
