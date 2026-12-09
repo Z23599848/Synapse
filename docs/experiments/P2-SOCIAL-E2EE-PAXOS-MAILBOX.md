@@ -17,8 +17,9 @@ node tests/browser/social-e2ee-smoke.mjs
 ```
 
 ## Verification
-- Local Windows (`Node v22.15.1`, `Chrome/158.0.8127.37`): `tests/social.test.mjs` (`5/5` passed) and `tests/browser/social-e2ee-smoke.mjs` passed across 3 real headless Chromium tabs (`bobIdentityRestoredAfterReload: true`, `envelopeContainedPlaintext: false`, `unauthorizedDecryptRejected: true`, `decryptedPlaintextMatched: true`, `duplicateDecryptRejected: true`, `idbPersistedAcrossReload: true`, `userDeleteSucceeded: true`, `userWipeSucceeded: true`, `blockedSenderDropped`, `ackedMailboxEnvelopesRemaining: 0`, `replicatedAbuseReports: 1`, `bitIdenticalSnapshotsAcrossAll3Tabs: true`).
-- CI evidence will be reconciled in `docs/evaluation/runs/P2-SOCIAL-20261209-ci.md` once PR checks complete.
+- CI (`ubuntu-26.04`, `Node v24.22.3`, `Google Chrome 158.0.8127.88`, PR #102 merge ref `6ea488b` of `006b839`): `P2 social E2EE and Paxos mailbox` passed in `20s` (run `48213220366`, job `147994453632`: `validate_foundation.py` passed, `23/23` unit tests passed across social/consensus/leases, and `tests/browser/social-e2ee-smoke.mjs` passed across 3 Chromium tabs including `Page.reload()` identity/key restoration, `IndexedDBSocialStore` reload/delete/wipe persistence, unauthorized decrypt rejection, duplicate rejection, blocklist drop, `MAILBOX_ACK` tombstone removal, signed `ABUSE_REPORT`, and bit-for-bit `snapshot()` agreement).
+- Local Windows (`Node v22.15.1`, `Chrome/158.0.8127.37`): `validate_foundation.py` (`20` requirements, `22` work items, `4` negative checks), `153/153` unit tests across `social`/`consensus`/`consensus-leases`/`identity`/`transport`, and `tests/browser/social-e2ee-smoke.mjs` passed.
+- See [P2 Social verification run](../evaluation/runs/P2-SOCIAL-20261209-ci.md) for run, job, and blob metadata.
 
 ## Limitations
 - Single-origin localhost 3-tab WebRTC (`iceServers: []`) with closed 3-peer Multi-Paxos quorum (CFT, not open-membership BFT; does not model arbitrary Sybil resistance or onion-routed metadata hiding).
