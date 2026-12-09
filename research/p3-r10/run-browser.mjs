@@ -24,7 +24,7 @@ const server=createServer(async(req,res)=>{
   catch{res.writeHead(500);res.end();}
 });
 let exe;
-for(const path of [process.env.CHROME_BIN,'/usr/bin/chromium','/usr/bin/google-chrome','/usr/bin/google-chrome-stable',
+for(const path of [process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser',
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe','C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'].filter(Boolean)){
   try{await access(path);exe=path;break;}catch{}
 }
@@ -49,14 +49,19 @@ async function evaluate(s,expression){
   if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);
   return r.result.value;
 }
+let chromeStderr='';
 const deadline=setTimeout(()=>chrome?.kill('SIGKILL'),55000);
 try{
   server.listen(0,'127.0.0.1');await once(server,'listening');
   chrome=spawn(exe,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking',
     '--no-first-run','--no-default-browser-check','--enable-unsafe-webgpu','--enable-unsafe-swiftshader',
-    '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-  chrome.on('error',()=>{});
-  const port=await until(async()=>{try{return (await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];}catch{return false;}},10000);
+    '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome.stderr?.on('data',d=>{if(chromeStderr.length<4096)chromeStderr+=d.toString();});
+  chrome.on('error',e=>{chromeStderr+='\nspawn error: '+e.message;});
+  const port=await until(async()=>{
+    if(chrome.exitCode!==null)throw Error('Chrome exited early ('+chrome.exitCode+'): '+chromeStderr);
+    try{const p=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0].trim();return /^\d+$/.test(p)?p:false;}catch{return false;}
+  },20000).catch(e=>{throw Error(e.message+(chromeStderr?'\nChrome stderr: '+chromeStderr:''));});
   const info=await (await fetch('http://127.0.0.1:'+port+'/json/version')).json();
   ws=new WebSocket(info.webSocketDebuggerUrl);await once(ws,'open');
   ws.addEventListener('message',e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(!p)return;
