@@ -63,7 +63,10 @@ async function openContextPage(browserContextId) {
   return { targetId, sessionId };
 }
 async function invokePage(target, method, value) {
-  const expression = `import(${JSON.stringify(indexeddbModule)}).then(m => m.${method}(${JSON.stringify(value)}))`;
+  const argsExpression = method === "putReplica"
+    ? `${JSON.stringify(value.scope)}, ${JSON.stringify(value.wire)}`
+    : JSON.stringify(value);
+  const expression = `import(${JSON.stringify(indexeddbModule)}).then(m => m.${method}(${argsExpression}))`;
   const result = await cmd("Runtime.evaluate", {
     expression, awaitPromise: true, returnByValue: true,
   }, target.sessionId, 30_000);
