@@ -2,21 +2,59 @@
 // Pure ESM, zero dependencies.
 import {
   assertValidBallot,
+  canonicalValueJson,
   cloneCanonicalValue,
   compareBallot
 } from './ballot.mjs';
-import {MAX_SLOTS} from './wire.mjs';
+import {MAX_SLOTS, MAX_VALUE_BYTES} from './wire.mjs';
+
+const utf8 = new TextEncoder();
+const MAX_SNAPSHOT_BYTES = MAX_SLOTS * (MAX_VALUE_BYTES + 512) + 2048;
+
+function assertExactKeys(value, expected, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  const keys = Object.keys(value);
+  if (keys.length !== expected.length || expected.some((key) => !Object.hasOwn(value, key))) {
+    throw new TypeError(`Invalid ${label} fields`);
+  }
+}
+
+function normalizeSlotState(state, label = 'slot state') {
+  assertExactKeys(state, ['promisedBallot', 'acceptedBallot', 'acceptedValue', 'hasAccepted'], label);
+  if (typeof state.hasAccepted !== 'boolean') {
+    throw new TypeError(`Invalid ${label} hasAccepted`);
+  }
+  const promisedBallot = state.promisedBallot === null
+    ? null
+    : assertValidBallot(state.promisedBallot, `${label}.promisedBallot`);
+  const acceptedBallot = state.acceptedBallot === null
+    ? null
+    : assertValidBallot(state.acceptedBallot, `${label}.acceptedBallot`);
+
+  if (!state.hasAccepted) {
+    if (acceptedBallot !== null || state.acceptedValue !== null) {
+      throw new TypeError(`Invalid unaccepted ${label}`);
+    }
+    return {promisedBallot, acceptedBallot: null, acceptedValue: null, hasAccepted: false};
+  }
+
+  if (!promisedBallot || !acceptedBallot || compareBallot(acceptedBallot, promisedBallot) > 0) {
+    throw new TypeError(`Invalid accepted ${label} ballots`);
+  }
+  const acceptedValue = cloneCanonicalValue(state.acceptedValue);
+  if (utf8.encode(canonicalValueJson(acceptedValue)).byteLength > MAX_VALUE_BYTES) {
+    throw new RangeError(`Accepted ${label} value exceeds MAX_VALUE_BYTES`);
+  }
+  return {promisedBallot, acceptedBallot, acceptedValue, hasAccepted: true};
+}
 
 function cloneSlotState(state) {
   if (!state) {
     return {promisedBallot: null, acceptedBallot: null, acceptedValue: null, hasAccepted: false};
   }
-  return {
-    promisedBallot: state.promisedBallot ? {...state.promisedBallot} : null,
-    acceptedBallot: state.acceptedBallot ? {...state.acceptedBallot} : null,
-    acceptedValue: state.hasAccepted ? cloneCanonicalValue(state.acceptedValue) : null,
-    hasAccepted: Boolean(state.hasAccepted)
-  };
+  return normalizeSlotState(state);
 }
 
 export function createMemoryAcceptorStore({maxSlots = MAX_SLOTS} = {}) {
@@ -40,16 +78,7 @@ export function createMemoryAcceptorStore({maxSlots = MAX_SLOTS} = {}) {
     },
     setSlot(slot, nextState) {
       assertSlotBounds(slot);
-      const clean = {
-        promisedBallot: nextState.promisedBallot ? assertValidBallot(nextState.promisedBallot, 'promisedBallot') : null,
-        acceptedBallot: nextState.acceptedBallot ? assertValidBallot(nextState.acceptedBallot, 'acceptedBallot') : null,
-        acceptedValue: nextState.hasAccepted ? cloneCanonicalValue(nextState.acceptedValue) : null,
-        hasAccepted: Boolean(nextState.hasAccepted)
-      };
-      if (clean.hasAccepted && !clean.acceptedBallot) {
-        throw new TypeError('acceptedBallot required when hasAccepted is true');
-      }
-      slots.set(slot, clean);
+      slots.set(slot, normalizeSlotState(nextState));
     },
     getLeaderPromise() {
       return {
@@ -115,20 +144,40 @@ export function createMemoryAcceptorStore({maxSlots = MAX_SLOTS} = {}) {
       });
     },
     restore(serialized) {
+      if (typeof serialized !== 'string' || utf8.encode(serialized).byteLength > MAX_SNAPSHOT_BYTES) {
+        throw new RangeError('Invalid or oversized acceptor store snapshot');
+      }
       const data = JSON.parse(serialized);
+      assertExactKeys(data, ['maxSlots', 'leaderPromise', 'slots'], 'acceptor store snapshot');
       if (!data || data.maxSlots !== maxSlots || !Array.isArray(data.slots)) {
         throw new TypeError('Invalid acceptor store snapshot');
       }
+      if (data.slots.length > maxSlots) {
+        throw new RangeError('Too many acceptor store slots');
+      }
       const nextSlots = new Map();
-      for (const [slot, st] of data.slots) {
+      for (const entry of data.slots) {
+        if (!Array.isArray(entry) || entry.length !== 2) {
+          throw new TypeError('Invalid acceptor store slot entry');
+        }
+        const [slot, st] = entry;
         assertSlotBounds(slot);
-        nextSlots.set(slot, cloneSlotState(st));
+        if (nextSlots.has(slot)) {
+          throw new TypeError('Duplicate acceptor store slot');
+        }
+        nextSlots.set(slot, normalizeSlotState(st, 'snapshot slot state'));
       }
       const lp = data.leaderPromise;
-      leaderPromise = {
-        ballot: lp?.ballot ? assertValidBallot(lp.ballot, 'leaderPromise') : null,
-        fromSlot: Number.isSafeInteger(lp?.fromSlot) ? lp.fromSlot : 0
-      };
+      assertExactKeys(lp, ['ballot', 'fromSlot'], 'leader promise');
+      const ballot = lp.ballot === null ? null : assertValidBallot(lp.ballot, 'leaderPromise');
+      assertSlotBounds(lp.fromSlot);
+      if (!ballot && lp.fromSlot !== 0) {
+        throw new TypeError('Invalid empty leader promise');
+      }
+      const nextLeaderPromise = {ballot, fromSlot: lp.fromSlot};
+
+      // Commit only after every snapshot field has passed validation.
+      leaderPromise = nextLeaderPromise;
       slots = nextSlots;
     }
   };

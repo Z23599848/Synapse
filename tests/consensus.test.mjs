@@ -163,6 +163,30 @@ test('ballot total ordering and canonical value serialization invariants', () =>
   assert.equal(quorumSize(5), 3);
 });
 
+test('acceptor snapshot restore rejects inconsistent records atomically', () => {
+  const store = createMemoryAcceptorStore({maxSlots: 4});
+  store.setSlot(0, {
+    promisedBallot: {round: 3, proposerId: 'leader'},
+    acceptedBallot: {round: 2, proposerId: 'leader'},
+    acceptedValue: {decision: 'kept'},
+    hasAccepted: true
+  });
+  store.setLeaderPromise({round: 4, proposerId: 'leader'}, 1);
+  const validSnapshot = store.snapshot();
+
+  const corruptions = [
+    (snapshot) => { snapshot.slots[0][1].acceptedBallot.round = 5; },
+    (snapshot) => { snapshot.slots.push(snapshot.slots[0]); },
+    (snapshot) => { snapshot.leaderPromise.fromSlot = 4; }
+  ];
+  for (const corrupt of corruptions) {
+    const snapshot = JSON.parse(validSnapshot);
+    corrupt(snapshot);
+    assert.throws(() => store.restore(JSON.stringify(snapshot)));
+    assert.equal(store.snapshot(), validSnapshot, 'rejected restore must not partially mutate the store');
+  }
+});
+
 test('Basic Paxos happy-path consensus on 3-node and 5-node clusters', () => {
   for (const members of [
     ['n1', 'n2', 'n3'],

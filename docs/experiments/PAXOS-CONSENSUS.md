@@ -5,7 +5,7 @@ Proposed candidate subsystem on `engineering/paxos-consensus` targeting `main` p
 ## Implementation
 - `src/consensus/ballot.mjs`: `(round, proposerId)` ballot total ordering, `NO_OP` gap sentinel, and canonical key-sorted finite JSON serialization.
 - `src/consensus/wire.mjs`: fail-closed `synapse.paxos.v1` wire framing (`<= 4096` bytes UTF-8, `<= 1024` byte values, bounded slots `0..255`, exact schema per message type, pinned `clusterId` and `allowedPeers`).
-- `src/consensus/storage.mjs`: synchronous `createMemoryAcceptorStore` (with snapshot/restore for crash-restart verification) and optional browser `createIndexedDBAcceptorStore` (`durability: 'strict'`).
+- `src/consensus/storage.mjs`: synchronous `createMemoryAcceptorStore` (with snapshot/restore for crash-restart verification) and optional browser `createIndexedDBAcceptorStore` (`durability: 'strict'`). Restore validates snapshot structure, unique bounded slots, ballot consistency, bounded values, and total size before replacing in-memory state.
 - `src/consensus/paxos.mjs`: `BasicPaxosNode` (single-decree Phase 1a/1b, Phase 2a/2b, NACK, Learner) and `MultiPaxosNode` (leader election, gap/`NO_OP` recovery, 1-RTT steady-state log commits, failover, and `SYNC_REQUEST`/`DECIDE` catch-up).
 - `lab/paxos/`: 3-tab WebRTC `RTCDataChannel` Multi-Paxos quorum laboratory (`index.html`, `app.mjs`).
 
@@ -26,3 +26,7 @@ npm run test:browser:paxos
 - See [Paxos CI verification run](../evaluation/runs/PAXOS-20261209-ci.md) for all 7 run IDs.
 
 Limitations: crash-fault tolerant (CFT) within closed pinned membership only (not BFT), static voter list, single-host Chromium tabs in browser test, and no production runtime wiring. Independent review and owner-authorized merge required.
+
+## Storage restore follow-up (pending verification)
+
+The current branch adds strict, atomic validation of persisted acceptor snapshots so malformed or inconsistent records fail closed without partially replacing live state. This follow-up is newer than the local and CI results above; those results do not cover this change. Exact-head verification is pending.

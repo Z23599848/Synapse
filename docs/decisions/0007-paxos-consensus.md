@@ -20,7 +20,7 @@ Implement Lamport's **Basic (Single-Decree) Paxos** and **Multi-Paxos** replicat
 4. **Fail-closed wire contract (`synapse.paxos.v1`)**:
    - Bounded frame size (`<= 4096` bytes UTF-8, matching `LabChannel` `LIMITS.frame`), bounded value size (`<= 1024` bytes), bounded slot index (`0..255`), strict allowlisted schema per message type, pinned `clusterId`, and pinned `allowedPeers` sender validation.
 5. **Durable acceptor persistence**:
-   - Synchronous `createMemoryAcceptorStore` (supporting deep snapshot/restore for crash-restart tests) and optional browser `createIndexedDBAcceptorStore` (`durability: 'strict'`).
+   - Synchronous `createMemoryAcceptorStore` (supporting deep snapshot/restore for crash-restart tests) and optional browser `createIndexedDBAcceptorStore` (`durability: 'strict'`). Snapshot restore validates bounded size, exact structure, unique slot records, accepted/promise ballot consistency and values before atomically replacing in-memory state.
 
 ## Alternatives considered
 - **Raft**: Comparable CFT guarantees and log-centric leader election, but requires explicit randomized election timers and log-matching checks; Basic Paxos + Multi-Paxos keeps single-decree consensus composable as a standalone primitive and aligns directly with Lamport's Phase 1/2 invariants.
