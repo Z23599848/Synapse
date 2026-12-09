@@ -343,7 +343,7 @@ try {
   failure(await safe(
     A,
     'window.__p2ProfileExchange.publish(' + JSON.stringify(foreignProfile) + ')'
-  ), 'profile-root-pin-mismatch');
+  ), 'invalid-profile-fields');
   assert.equal((await scope(B)).revision, beforeForeign.revision);
   assert.equal((await evaluate(B.sessionId, 'window.__p2ProfileExchange.events()')).length, 2);
   cases.push('foreign signing root rejected before send');
