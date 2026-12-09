@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Synapse P3-R11 Host Peer (Embed + Layer 0 + Head)</title>
+<h1>Synapse P3-R11 Host Peer</h1>
+<p>Holds embedding, layer 0, and LM head only. Connects to Worker peer over local RTCPeerConnection.</p>
+<label><input type="checkbox" id="consent"> Consent to local synthetic WebGPU shard</label>
+<button id="stop" disabled>Cancel</button>
+<pre id="result">Idle</pre>
+<script type="module">
+import {runHostPeer} from './experiment.mjs';
+
+const out = document.getElementById('result');
+const stop = document.getElementById('stop');
+const consentEl = document.getElementById('consent');
+
+let pc = null;
+let dc = null;
+let controller = null;
+let dcOpenPromise = null;
+
+function waitIceComplete(conn) {
+  if (conn.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const onState = () => {
+      if (conn.iceGatheringState === 'complete') {
+        conn.removeEventListener('icegatheringstatechange', onState);
+        resolve();
+      }
+    };
+    conn.addEventListener('icegatheringstatechange', onState);
+    setTimeout(() => {
+      conn.removeEventListener('icegatheringstatechange', onState);
+      resolve();
+    }, 4000);
+  });
+}
+
+function resetRtc() {
+  controller?.abort();
+  try { dc?.close(); } catch {}
+  try { pc?.close(); } catch {}
+  pc = null;
+  dc = null;
+  controller = null;
+  dcOpenPromise = null;
+}
+
+window.p3R11Host = {
+  async createOffer() {
+    resetRtc();
+    out.textContent = 'Offering';
+    pc = new RTCPeerConnection({iceServers: []});
+    dc = pc.createDataChannel('synapse-p3-shard', {ordered: true});
+    dcOpenPromise = new Promise((resolve, reject) => {
+      if (dc.readyState === 'open') return resolve();
+      dc.addEventListener('open', () => resolve(), {once: true});
+      dc.addEventListener('error', () => reject(new Error('host datachannel error')), {once: true});
+      dc.addEventListener('close', () => reject(new Error('host datachannel closed before open')), {once: true});
+    });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitIceComplete(pc);
+    return JSON.stringify(pc.localDescription);
+  },
+  async acceptAnswer(answerJson) {
+    await pc.setRemoteDescription(JSON.parse(answerJson));
+    await dcOpenPromise;
+    return 'channel-open';
+  },
+  async run({sessionId, consent} = {}) {
+    if (consent === true) consentEl.checked = true;
+    if (!consentEl.checked) {
+      const res = {status: 'failed', error: 'explicit local experiment consent required', evidence: null};
+      out.textContent = JSON.stringify(res);
+      return res;
+    }
+    stop.disabled = false;
+    controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    out.textContent = 'Running';
+    try {
+      const result = await runHostPeer({consent: true, signal: controller.signal, channel: dc, sessionId});
+      const payload = {status: 'passed', ...result};
+      out.textContent = JSON.stringify(payload);
+      return payload;
+    } catch (e) {
+      const payload = {status: 'failed', error: String(e.message), evidence: e.evidence ?? null};
+      out.textContent = JSON.stringify(payload);
+      return payload;
+    } finally {
+      clearTimeout(timer);
+      stop.disabled = true;
+      resetRtc();
+    }
+  },
+  close: resetRtc
+};
+
+stop.addEventListener('click', () => controller?.abort());
+addEventListener('pagehide', resetRtc);
+</script>
+</html>
