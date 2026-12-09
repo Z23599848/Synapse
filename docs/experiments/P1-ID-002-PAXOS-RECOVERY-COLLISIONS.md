@@ -19,7 +19,8 @@ node tests/browser/identity-recovery-smoke.mjs
 - `node --experimental-global-webcrypto --test tests/identity-recovery.test.mjs tests/identity.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs`: `100/100` passed (`0` failed, `0` skipped), covering `ID-002` signature bounds/reducer/3-peer PeerLab Multi-Paxos quorum, identity delegation/persistence/atomic replacement, and Multi-Paxos lease coordination.
 - `node tests/browser/identity-recovery-smoke.mjs`: passed (`elapsedMs: 230`, `tabs: 3`, `authenticatedPeerLab: true`, `committedSlots: 7`, `acceptedCount: 7`, `persistedRound: 1`, `spoofRejectedTotal: 0`, `collisionReason: "name-collision"`, `recoveryReason: "recovery-completed"`, `migratedNames: ["alice"]`, `revokedRootBlockedReason: "root-revoked"`).
 
-## CI results (pending run)
-- To be populated from GitHub Actions run.
+## CI results (`ubuntu-26.04`, Node `v24.22.3`, `Chrome/158.0.8127.88`)
+- Code head `bcfd16afc5b892f3ab9d31b8457bb1a60c581dd2` (PR #108 merge test `ca25db41f644f0e636e4c9dc1e1156191237f250`): run `48225547392` / job `148036231141` passed in 26s (`validate_foundation.py` passed, `100/100` unit tests passed with `0` failed/`0` skipped, and `3`-tab Chromium `identity-recovery-smoke.mjs` passed with `elapsedMs: 142.78`, `committedSlots: 7`, `acceptedCount: 7`, `persistedRound: 1`, `spoofRejectedTotal: 0`, `collisionReason: "name-collision"`, `recoveryReason: "recovery-completed"`, `migratedNames: ["alice"]`, `revokedRootBlockedReason: "root-revoked"`).
+- See [ID-002 CI verification run](../evaluation/runs/P1-ID-002-20261209-ci.md) for full run evidence.
 
 Limitations: CFT within closed pinned guardian membership only (not BFT against >= threshold compromised guardians), single-host Chromium tabs in browser test, and no production runtime wiring or gate closure. Independent review and owner-authorized merge required.
