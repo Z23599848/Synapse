@@ -43,7 +43,8 @@ export async function runReplicaBrowser() {
       trace: [], statuses: [], clientError: null,
       deferOutboundCheck: false, afterDigest: null, afterStoreCommit: null,
     };
-    const caller = new PeerLab(identity, holder.peerId);
+    const noteStatus = status => { if (state.statuses.length < 12) state.statuses.push(String(status)); };
+    const caller = new PeerLab(identity, holder.peerId, { onStatus: noteStatus });
     const targetOptions = deferOutbound ? {
       outboundAuthorization: {
         timeoutMs: 1500,
@@ -54,7 +55,7 @@ export async function runReplicaBrowser() {
         },
       },
     } : {};
-    const target = new PeerLab(holder, identity.peerId, targetOptions);
+    const target = new PeerLab(holder, identity.peerId, { ...targetOptions, onStatus: noteStatus });
     active.push(caller, target);
     function closeSession() {
       if (state.closed) return;
@@ -150,7 +151,9 @@ export async function runReplicaBrowser() {
               if (decision === "allowed" && op === "put") {
                 const decoded = decode64(body.wire, size);
                 check(decoded.length === size && encode64(decoded) === body.wire, "object encoding");
-                const objectDigest = await digest(decoded);
+                let objectDigest;
+                try { objectDigest = await digest(decoded); }
+                catch (error) { state.trace.push(`digest-error:${error?.message ?? error}`); throw error; }
                 state.trace.push("digest-complete");
                 if (state.afterDigest) {
                   const boundary = state.afterDigest;
