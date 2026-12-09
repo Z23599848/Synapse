@@ -1,0 +1,27 @@
+name: P2-01b profile-store research
+on:
+  pull_request:
+    branches: [engineering/paxos-peerlab-leases]
+    paths:
+      - 'research/p2-01b/**'
+      - '.github/workflows/p2-01b-profile-store.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  indexeddb-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SYNAPSE_P2_PROFILE_LAB: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Verify runtime
+        run: node --version && google-chrome --version
+      - name: Two-tab real Chromium IndexedDB profile-store experiment
+        run: node research/p2-01b/run-browser.mjs
