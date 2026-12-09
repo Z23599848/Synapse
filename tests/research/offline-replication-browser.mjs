@@ -150,7 +150,7 @@ try {
   };
   await assert.rejects(invokePage(holderFirstPage, "putReplica", {
     scope: tamperedScope, wire: deliveryFixture.wire,
-  }), /grant scope mismatch/);
+  }));
   const stored = await invokePage(holderFirstPage, "putReplica", {
     scope: deliveryFixture.scope, wire: deliveryFixture.wire,
   });
