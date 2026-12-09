@@ -1,0 +1,32 @@
+name: P5 release governance and operator shutdown drill
+on:
+  pull_request:
+    paths:
+      - 'src/distribution/**'
+      - 'src/consensus/**'
+      - 'src/identity/**'
+      - 'src/transport/**'
+      - 'lab/ops-release-drill/**'
+      - 'tests/ops-release-drill.test.mjs'
+      - 'tests/release.test.mjs'
+      - 'tests/browser/ops-release-drill-smoke.mjs'
+      - '.github/workflows/ops-release-drill.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ops-release-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version && google-chrome --version && python3 --version
+      - name: Foundation validation
+        run: python3 tools/validate_foundation.py
+      - name: Release governance, release verification, consensus, and lease unit suites
+        run: node --experimental-global-webcrypto --test tests/ops-release-drill.test.mjs tests/release.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs
+      - name: Real 3-tab Chromium operator-shutdown survival and rollback drill
+        run: node tests/browser/ops-release-drill-smoke.mjs
