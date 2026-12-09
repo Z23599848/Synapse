@@ -38,14 +38,14 @@ export async function runReplicaBrowser() {
   const report = [];
   async function pair(identity, { deferOutbound = false } = {}) {
     const state = {
-      closed: false, pending: new Map(), seenRequests: new Set(), issuedRequests: new Set(),
+      closed: false, label: null, pending: new Map(), seenRequests: new Set(), issuedRequests: new Set(),
       replyEnqueued: 0, replyWireReleases: 0, outboundWaiting: false, releaseOutbound: null,
       deferOutboundCheck: false, afterDigest: null, afterStoreCommit: null,
     };
     const caller = new PeerLab(identity, holder.peerId);
     const targetOptions = deferOutbound ? {
       outboundAuthorization: {
-        timeoutMs: 5000,
+        timeoutMs: 1500,
         check: () => {
           if (!state.deferOutboundCheck) return true;
           state.outboundWaiting = true;
@@ -271,6 +271,8 @@ export async function runReplicaBrowser() {
         }
         try {
           return await waitForResult;
+        } catch (error) {
+          throw Error(`${state.label ?? mode}/${operation}: ${error?.message ?? error}`);
         } finally {
           clearTimeout(entry.timer);
           if (state.pending.get(id) === entry) state.pending.delete(id);
@@ -333,6 +335,7 @@ export async function runReplicaBrowser() {
       cases.push("replay budget is per authenticated session");
 
       const deferredLink = await pair(recipient, { deferOutbound: true });
+      deferredLink.state.label = "deferred";
       attach(deferredLink);
       deferredLink.state.deferOutboundCheck = true;
       const deferredRequest = request(deferredLink, "get").then(
@@ -346,7 +349,7 @@ export async function runReplicaBrowser() {
       deferredLink.target.close();
       deferredLink.state.releaseOutbound?.(false);
       const deferredOutcome = await deferredRequest;
-      check(deferredOutcome.error?.message === "session closed before response" &&
+      check(deferredOutcome.error?.message.includes("session closed before response") &&
         deferredLink.state.replyEnqueued === 1 &&
         deferredLink.state.replyWireReleases === 0 && deferredLink.state.pending.size === 0,
         "close cancels pending request before wire release");
