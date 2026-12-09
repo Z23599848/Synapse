@@ -1,0 +1,23 @@
+name: P3 malicious worker spot-check
+on:
+  pull_request:
+    paths:
+      - 'research/p3-r13/**'
+      - 'research/p3-r12/**'
+      - 'src/consensus/**'
+      - '.github/workflows/p3-malicious-worker-spotcheck.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  malicious-worker-spotcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: python3 tools/validate_foundation.py
+      - run: node --experimental-global-webcrypto --test research/p3-r13/spot-check.test.mjs research/p3-r12/leased-shard.test.mjs tests/consensus.test.mjs tests/consensus-leases.test.mjs research/p3-r09/cpu-reference.test.mjs research/p3-r11/shard-protocol.test.mjs
+      - run: SYNAPSE_GPU_LAB=1 node research/p3-r13/run-browser.mjs
