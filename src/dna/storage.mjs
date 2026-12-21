@@ -24,7 +24,7 @@ export function openDNAStore(name="synapse-lab-dna-v1",factory=globalThis.indexe
   const request=factory.open(name,1);
   request.onupgradeneeded=()=>request.result.createObjectStore(STORE);
   request.onerror=()=>reject(request.error);
-  request.onblocked=()=>reject(Error("DNA database blocked"));
+  request.onblocked=()=>{request.onsuccess=()=>request.result.close();reject(Error("DNA database blocked"))};
   request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();resolve(db)};
  });
 }
