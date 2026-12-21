@@ -38,3 +38,4 @@ test("revocation during manifest retrieval prevents atomic installation",async t
  const result=await repairLocal(nr,obs,{pin,bytes:6,now:()=>now,allow:()=>allowed});
  assert.equal(result.status,"not-consented");assert.equal(nr.bundle,null);
 });
+test("incomplete local DNA metadata remains unverified and can be repaired",async t=>{const {nr,pin,obs,now}=await setup(t);nr.bundle={wire:"invalid",chunks:new Map()};const result=await repairLocal(nr,obs,{pin,bytes:6,now:()=>now,allow:()=>true});assert.equal(result.status,"repaired");assert.equal(result.localVerified,true);assert.equal(nr.bundle.pin.networkId,pin.networkId)});

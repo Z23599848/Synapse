@@ -5,7 +5,7 @@ import {check,validId} from "../discovery/contacts.mjs";
 const MAX_SOURCES=2;
 async function localVerified(replica,pin,now){
  const b=replica.bundle;
- if(!b||b.pin.genesis!==pin.genesis||b.pin.networkId!==pin.networkId)return false;
+ if(!b?.pin||b.pin.genesis!==pin.genesis||b.pin.networkId!==pin.networkId)return false;
  try{const manifest=await verifyManifest(b.wire,pin,now);for(const d of manifest.chunks)await verifyChunk(b.chunks.get(d.hash),d);return true}catch{return false}
 }
 export async function repairLocal(replica,observations,{pin,bytes,mode="adaptive",previous=[],now=Date.now,allow=()=>false}={}){
