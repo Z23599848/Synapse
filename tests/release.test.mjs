@@ -55,3 +55,6 @@ test("R5 alternate origin delivers exact lab application artifacts after primary
  const restored=await get(alternate.url);assert.deepEqual(restored.files,actual);
  console.log(JSON.stringify({case:"R5-artifact-delivery",physicalHosts:1,origins:2,primaryStopped:true,alternateVerified:true,files:actual.size,manifestId:pack.manifestId,executed:false}));
 });
+test("release creation rejects malformed Unicode text",async()=>{for(const value of [String.fromCharCode(0xd800),String.fromCharCode(0xdc00)])await assert.rejects(createRelease(signer,{...params,files:new Map([["index.html",value]])}),/Invalid UTF-8 release text/)});
+test("release round trip preserves valid Unicode and leading BOM",async()=>{const files=new Map([["index.html","\uFEFFسلام 🌐 \uFFFD"],["empty.txt",""]]);const r=await createRelease(signer,{...params,files});const result=await verifyRelease(r.wire,{...policy,manifestId:r.manifestId});assert.deepEqual(result.files,files)});
+test("release verification rejects malformed Unicode text",async()=>{const r=await createRelease(signer,{...params,files:new Map([["index.html","\uFFFD"]])});const envelope=JSON.parse(r.wire);envelope.files[0][1]=String.fromCharCode(0xd800);await assert.rejects(verifyRelease(JSON.stringify(envelope),{...policy,manifestId:r.manifestId}),/Invalid UTF-8 release text/)});
