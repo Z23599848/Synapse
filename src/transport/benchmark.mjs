@@ -3,7 +3,7 @@ export function summarize(samples){
   if(!Array.isArray(samples)||Array.from(samples).some(x=>!Number.isFinite(x)||x<0))throw Error("Invalid RTT samples");
   const a=[...samples].sort((x,y)=>x-y),n=a.length;
   if(!n)return {count:0,minMs:null,medianMs:null,p95Ms:null,maxMs:null};
-  return {count:n,minMs:a[0],medianMs:n%2?a[(n-1)/2]:a[n/2-1]+(a[n/2]-a[n/2-1])/2,p95Ms:a[Math.ceil(.95*n)-1],maxMs:a[n-1]};
+  return {count:n,minMs:a[0],medianMs:n%2?a[(n-1)/2]:(Number.isFinite(a[n/2-1]+a[n/2])?(a[n/2-1]+a[n/2])/2:a[n/2-1]/2+a[n/2]/2),p95Ms:a[Math.ceil(.95*n)-1],maxMs:a[n-1]};
 }
 export function iceConfig(mode,url="",username="",credential=""){
   if(mode==="host")return {iceServers:[],iceTransportPolicy:"all"};
