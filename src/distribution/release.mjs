@@ -23,7 +23,7 @@ function validate(b){
  }
  check(total<=RELEASE_LIMITS.totalBytes,"Release size");
 }
-function textBytes(value){check(typeof value==="string"&&value.length<=RELEASE_LIMITS.fileBytes,"Invalid release file");const b=enc.encode(value);check(b.length<=RELEASE_LIMITS.fileBytes,"File size");return b}
+function textBytes(value){check(typeof value==="string"&&value.length<=RELEASE_LIMITS.fileBytes,"Invalid release file");const b=enc.encode(value);check(b.length<=RELEASE_LIMITS.fileBytes,"File size");check(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b)===value,"Invalid UTF-8 release text");return b}
 export async function createRelease(identity,{networkId,protocol,sequence,files}){
  check(files instanceof Map&&files.size>=1&&files.size<=RELEASE_LIMITS.files,"File count");
  const descriptors=[],entries=[];let total=0;
