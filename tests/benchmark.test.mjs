@@ -6,3 +6,6 @@ test("explicit network config and no default provider",()=>{assert.deepEqual(ice
 test("bounded foreground measurement",async()=>{let n=0;const a=await measure({ping:async()=>++n,shouldContinue:()=>n<3,max:100});assert.deepEqual(a.samples,[1,2,3]);assert.equal(a.stopped,true);await assert.rejects(measure({ping:async()=>1,max:101}));await assert.rejects(measure({ping:async()=>NaN}))});
 test("summarize rejects an array with only holes",()=>{assert.throws(()=>summarize(Array(1)),/Invalid RTT samples/)});
 test("summarize rejects sparse mixed RTT samples",()=>{assert.throws(()=>summarize([1,,2]),/Invalid RTT samples/)});
+test("median stays finite for large valid RTT samples",()=>{assert.equal(summarize([Number.MAX_VALUE,Number.MAX_VALUE]).medianMs,Number.MAX_VALUE);assert.equal(summarize([0,Number.MAX_VALUE]).medianMs,Number.MAX_VALUE/2)});
+test("median preserves equal smallest positive samples",()=>{assert.equal(summarize([Number.MIN_VALUE,Number.MIN_VALUE]).medianMs,Number.MIN_VALUE);assert.equal(summarize([4,2]).medianMs,3)});
+test("median preserves rounding for unequal subnormal RTT samples",()=>{const x=Number.MIN_VALUE;assert.equal(summarize([x,2*x]).medianMs,2*x);assert.equal(summarize([2*x,3*x]).medianMs,2*x)});
