@@ -18,3 +18,5 @@ test("stored bytes cannot substitute a different trusted lineage or corrupt chun
  x.chunks.pop();await assert.rejects(decodeBundle(JSON.stringify(x),pin,now),/Incomplete/);
  const other=await createPersistentDNA(genesis,[new Uint8Array([7])],now);await assert.rejects(decodeBundle(wire,{...pin,networkId:other.networkId},now),/network/);
 });
+test("blocked DNA open closes a late successful connection",async()=>{const {openDNAStore}=await import("../src/dna/storage.mjs");const request={};let closed=0;const pending=openDNAStore("blocked-test",{open:()=>request});request.onblocked();await assert.rejects(pending,/blocked/);request.result={close(){closed++}};request.onsuccess();assert.equal(closed,1)});
+test("normal DNA open remains usable and closes on version change",async()=>{const {openDNAStore}=await import("../src/dna/storage.mjs");const request={};let closed=0;const db={close(){closed++}};const pending=openDNAStore("normal-test",{open:()=>request});request.result=db;request.onsuccess();assert.equal(await pending,db);assert.equal(closed,0);db.onversionchange();assert.equal(closed,1)});
