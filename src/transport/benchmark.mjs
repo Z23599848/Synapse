@@ -8,7 +8,7 @@ export function summarize(samples){
 export function iceConfig(mode,url="",username="",credential=""){
   if(mode==="host")return {iceServers:[],iceTransportPolicy:"all"};
   const scheme=mode==="stun"?/^stuns?:[^\s]+$/i:mode==="turn"?/^turns?:[^\s]+$/i:null;
-  if(!scheme||!scheme.test(url)||url.length>512)throw Error("Enter a valid ICE URL for the chosen mode");
+  if(!scheme||typeof url!=="string"||!scheme.test(url)||url.length>512)throw Error("Enter a valid ICE URL for the chosen mode");
   if(mode==="stun")return {iceServers:[{urls:url}],iceTransportPolicy:"all"};
   if(!username||!credential||username.length>256||credential.length>512)throw Error("TURN credentials required");
   return {iceServers:[{urls:url,username,credential}],iceTransportPolicy:"relay"};
