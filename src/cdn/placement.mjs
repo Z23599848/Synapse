@@ -12,7 +12,7 @@ function eligible(p,now,bytes){
 export function planPlacement(peers,{now=Date.now(),bytes,mode="adaptive",previous=[]}={}){
  check(Array.isArray(peers)&&peers.length<=cap.peers,"Peer cap");
  check(Number.isSafeInteger(now)&&Number.isSafeInteger(bytes)&&bytes>0&&bytes<=2**40,"Invalid artifact size/time");
- check(["adaptive","rtt"].includes(mode),"Unknown policy");check(Array.isArray(previous)&&previous.length<=cap.replicas&&previous.every(id),"Invalid prior placement");
+ check(["adaptive","rtt"].includes(mode),"Unknown policy");check(Array.isArray(previous)&&previous.length<=cap.replicas&&[...previous].every(id),"Invalid prior placement");
  const ids=new Set();for(const p of peers){check(p&&id(p.id)&&!ids.has(p.id),"Invalid or duplicate peer");ids.add(p.id)}
  const score=p=>mode==="rtt"?p.rttMs:p.rttMs+(bytes*8/1000)/p.mbps+100*(1-p.uptime);
  const candidates=peers.filter(p=>eligible(p,now,bytes)).map(p=>({id:p.id,verified:p.verified===true,scoreMs:score(p)}));

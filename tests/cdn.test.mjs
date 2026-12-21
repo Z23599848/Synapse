@@ -31,3 +31,5 @@ test("duplicate IDs and invalid input are rejected",()=>{
  assert.throws(()=>planPlacement(Array.from({length:65},(_,i)=>p("P"+i,1)),{now,bytes}),/cap/);
  assert.throws(()=>planPlacement([],{now,bytes:0}),/Invalid/);
 });
+test("prior placement rejects sparse history",()=>{assert.throws(()=>planPlacement([p("A",1)],{now,bytes,previous:Array(1)}),/Invalid prior placement/)});
+test("prior placement rejects a hole alongside a valid incumbent",()=>{assert.throws(()=>planPlacement([p("A",1)],{now,bytes,previous:["A",,]}),/Invalid prior placement/);assert.deepEqual(planPlacement([p("A",1)],{now,bytes,previous:["A"]}).selected,["A"])});
