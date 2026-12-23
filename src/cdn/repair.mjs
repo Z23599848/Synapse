@@ -30,7 +30,7 @@ export async function repairLocal(replica,observations,{pin,bytes,mode="adaptive
   if(!consent())return {status:"not-consented",attempts,localVerified:false,plan};
   try{
    await replica.replicate(source,pin,{allow:consent,maxBytes:bytes});
-   check(consent()&&await localVerified(replica,pin,now()),"Repair verification failed");
+   check(consent()&&await localVerified(replica,pin,now())&&consent(),"Repair verification failed");
    attempts.push({source,outcome:"verified"});
    return {status:"repaired",attempts,localVerified:true,plan};
   }catch{attempts.push({source,outcome:"failed"})}
