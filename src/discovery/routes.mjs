@@ -15,7 +15,7 @@ function validate(b,networkId,now){
  check(Array.isArray(b.endpoints)&&b.endpoints.length<=ROUTE_RECORD_LIMITS.endpoints,"Route endpoint budget");b.endpoints.forEach(endpoint);check(new Set(b.endpoints).size===b.endpoints.length,"Duplicate endpoint");
 }
 export async function signRoute(identity,{networkId,seq,endpoints,now=Date.now()}){
- const b={v:1,networkId,peerId:identity.peerId,seq,issued:now,expires:now+ROUTE_RECORD_LIMITS.ttl,endpoints:[...endpoints]};
+ check(Array.isArray(endpoints)&&endpoints.length<=ROUTE_RECORD_LIMITS.endpoints,"Route endpoint budget"); const b={v:1,networkId,peerId:identity.peerId,seq,issued:now,expires:now+ROUTE_RECORD_LIMITS.ttl,endpoints:[...endpoints]};
  validate(b,networkId,now);const wire=JSON.stringify({body:b,spki:identity.spki,signature:encode64(await crypto.subtle.sign(alg,identity.privateKey,canonical(b)))});
  check(enc.encode(wire).length<=ROUTE_RECORD_LIMITS.wire,"Route wire cap");return wire;
 }
