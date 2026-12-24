@@ -126,6 +126,36 @@ try{
   assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
   await assert.rejects(fetch(url,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
   console.log(JSON.stringify({case:"R2-R5-browser-return",physicalHosts:1,browser:info.Browser,originalTabClosed:true,primaryStopped:true,alternateVerified:true,files:files.size,freshBrowserContext:true,newIdentity:true,manualSignaling:true,authenticated:true,verifiedChunks:2,rttMs:rtt,negative:negatives,noBootstrapRejected:noBootstrap,manifestId:pack.manifestId}));
+  // R4a: distinguish fresh-client distribution failure from loaded-session continuity.
+  await stop(alternate);
+  for(const origin of [url,alt+"/lab/webrtc/"])await assert.rejects(fetch(origin,{cache:"no-store",signal:AbortSignal.timeout(5000)}));
+  const cold=await cmd("Target.createBrowserContext");
+  const coldResults=[];
+  try{
+    for(const origin of [url,alt+"/lab/webrtc/"]){
+      const {targetId}=await cmd("Target.createTarget",{url:"about:blank",browserContextId:cold.browserContextId});
+      try{
+        const {sessionId}=await cmd("Target.attachToTarget",{targetId,flatten:true});
+        await cmd("Page.enable",{},sessionId);await cmd("Runtime.enable",{},sessionId);
+        await cmd("Network.enable",{},sessionId);
+        await cmd("Network.setCacheDisabled",{cacheDisabled:true},sessionId);
+        assert.equal(await evaluate(sessionId,"location.href"),"about:blank");
+        const nav=await cmd("Page.navigate",{url:origin},sessionId);
+        assert.match(nav.errorText??"",/ERR_CONNECTION_REFUSED/);
+        await until(()=>evaluate(sessionId,"document.readyState==='complete' && !document.getElementById('identity')"),"cold-start error document");
+        assert.equal(await evaluate(sessionId,"typeof globalThis.r2 === 'undefined'"),true);
+        coldResults.push({navigationFailed:true,applicationControlAbsent:true,applicationStateAbsent:true});
+      }finally{await cmd("Target.closeTarget",{targetId})}
+    }
+  }finally{await cmd("Target.disposeBrowserContext",{browserContextId:cold.browserContextId})}
+  assert.equal(coldResults.length,2);
+  const offlineOriginRtt=await evaluate(c,"r2.peer.ping()");
+  assert.ok(Number.isFinite(offlineOriginRtt)&&offlineOriginRtt>=0);
+  assert.equal(await evaluate(b,"r2.peer.state"),"ready");
+  // Retain explicit proof that a loaded, verified replica can still be retrieved.
+  assert.equal(await evaluate(c,`r2.replica.replicate(${JSON.stringify(bootstrapId)},${JSON.stringify(pin)})`),pin.networkId);
+  assert.equal(await evaluate(c,"r2.replica.bundle.chunks.size"),2);
+  console.log(JSON.stringify({case:"R4a-fresh-client-cold-start-boundary",physicalHosts:1,browser:info.Browser,primaryStopped:true,alternateStopped:true,freshIsolatedContext:true,cacheDisabled:true,noBootstrapSupplied:true,knownOriginsFailed:coldResults.length,loadedPeerSessionSurvived:true,verifiedDNAAfterOriginsStopped:true,rttMs:offlineOriginRtt,autonomousColdStart:false,externalDistributionStillRequired:true}));
   await cmd("Target.disposeBrowserContext",{browserContextId});
 }catch(e){console.error(e.message);process.exitCode=1}
 finally{

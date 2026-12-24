@@ -19,7 +19,8 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | SR-07b resource and abuse controls | #8 #12 #19 | 126/126, six workflows, Chromium 45989294268; merged #38 |
 | Review | SR-07c independently pinned admission | #8 #12 #19 | 131/131, six workflows, Chromium 45996512388; merged #39 |
 | Review | SR-07d rate and reservation | #8 #12 #19 | 138/138 transport, six workflows, Chromium 45997918381; merged #40 |
-| Backlog | Full cold start | #3 #8 | external bootstrap still required |
+| In progress | P1-08/R4a cold-start negative boundary | #3 #8 #22 | fresh browser and both origins stopped; actual case pending |
+| Blocked | Full autonomous cold start | #3 #8 | trusted artifact and reachable bootstrap still required |
 | Review | P1-09a local identity persistence | #4 #5 #19 | 22/22 identity, 146/146 integration, six workflows, Chromium 46001513537; merged #41 |
 | Review | P1-09b root-signed device authorization and possession | #5 #19 | 30/30 identity, 154/154 integration; all six workflows and dedicated Chromium 46005335201 passed; merged #42 |
 | Review | P1-09c.1 local withdrawal/rotation ledger | #5 #19 | 38/38 identity, 162/162 integration, six workflows, Chromium 46013631751; merged #43 |
@@ -33,8 +34,8 @@ Versioned board, not native GitHub Projects. Parent issues remain canonical and 
 | Review | P1-09g.1 direct name publication | #5 #8 #19 | 69/69 identity, 216/216 integration, six workflows, two actual Chromium cases; merged #51 |
 | Review | P1-10a readiness/evidence consolidation | #19 #21 | self-assessment in P1-READINESS-001, no independent approval |
 | Review | P1-09g.2a pinned one-hop lookup | #8 #19 | 69/69 identity, 222/222 integration, six workflows, both Chromium cases; merged #52 |
-| In progress | P1-09h.1 atomic local device replacement | #5 #19 | eight unit tests and dedicated Chromium case; CI pending |
-| Backlog | P1-09h.2 root-loss policy / physical migration | #5 #19 | custody and recovery decision; physical testing deferred |
+| Review | P1-09h.1 atomic local device replacement | #5 #19 | 77/77 identity, 230/230 integration, six workflows and both Chromium cases; merged #53 |
+| Review | P1-09h.2 proposed root-loss policy | #5 #19 | no silent recovery or key export; owner review, physical migration deferred |
 | Backlog | P1-10 independent security/benchmark, P1-11 legal | #19 #21 #23 | independent review, physical evidence, legal |
 | Backlog | P2–P5 | #9–#18 #20 #22 | roadmap gates unchanged |
 PR #28 merged dfdbdb9; PR #29 merged 97d3549 after all six workflows passed on 14f3b74. R9 remains bounded lab evidence; provider discovery and physical/independent review open.
