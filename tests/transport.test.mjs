@@ -4,6 +4,7 @@ import {openPersistentNameTable,issueNameRecord} from "../src/identity/names.mjs
 import {deviceLedgerStorage} from "./support/strict-scope-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import {summarizeTrace} from "./support/handshake-trace-summary.mjs";
 import {LabChannel,parseFrame,LIMITS,INBOUND_AUTH_LIMITS,OUTBOUND_AUTH_LIMITS,PeerLab,authenticatedPeerBinding} from "../src/transport/session.mjs";
 import {DiscoveryNode} from "../src/discovery/node.mjs";
 import {createIdentity,randomNonce} from "../src/identity/identity.mjs";
@@ -381,4 +382,22 @@ test("pinned lookup requires third party root and scoped persistent table",async
  const f=await lookupFixture(t);
  assert.throws(()=>f.requester.query(f.b.peerId,f.b.peerId),/third-party/);assert.throws(()=>f.requester.query(f.b.peerId,f.c.peerId),/third-party/);
  const node=new DiscoveryNode(f.c);t.after(()=>node.close());assert.throws(()=>new PinnedNameLookup(node,f.networkId,{table:f.tb}),/scope mismatch/);
+});
+
+// Test-only diagnostic contract: intervals are local and missing evidence is not zero.
+test("handshake diagnostic summary retains only bounded local timing evidence",()=>{
+  const trace=(first="hello-sent",second="hello-received")=>({state:"ready",closeReason:"not exported",events:[
+    {event:"created",ms:0},{event:"channel-attached",ms:10},
+    {event:first,ms:20,peerId:"not exported"},{event:second,ms:30},{event:"authenticated-ready",ms:40}
+  ]});
+  assert.deepEqual(summarizeTrace(trace()),{usable:true,creationToReadyMs:40,attachToReadyMs:30,firstHelloToReadyMs:20,helloOrder:"sent-first",fallbackWakeups:null});
+  assert.equal(summarizeTrace(trace("hello-received","hello-sent")).helloOrder,"received-first");
+  const equal=trace();equal.events[3].ms=20;assert.equal(summarizeTrace(equal).helloOrder,"same-ms");
+  const missing=trace();missing.events.shift();assert.equal(summarizeTrace(missing).usable,false);
+  const duplicate=trace();duplicate.events.splice(3,0,{event:"hello-sent",ms:25});assert.equal(summarizeTrace(duplicate).usable,false);
+  const reversed=trace();reversed.events[3].ms=19;assert.equal(summarizeTrace(reversed).usable,false);
+  const closed=trace();closed.state="closed";assert.equal(summarizeTrace(closed).usable,false);
+  const oversized={state:"ready",events:Array.from({length:33},()=>({event:"ice",ms:0}))};
+  assert.equal(summarizeTrace(oversized).usable,false);
+  assert.equal(summarizeTrace(null).usable,false);
 });
