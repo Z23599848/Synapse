@@ -28,3 +28,6 @@ Use a GitHub Issue per bounded deliverable; stable work ID equals requirement ID
 | LEGAL-001 | P0/P1 | Documented review and owner sign-off | SEC-001, CMP-001 |
 
 GitHub Projects board proposed fields: status (Backlog/Ready/In Progress/Review/Done/Blocked), phase, work ID, priority, subsystem, dependencies, evidence link. Milestones P0–P5 correspond to ROADMAP. Suggested labels: subsystem:networking, subsystem:identity, subsystem:storage, subsystem:social, subsystem:compute, subsystem:security, subsystem:evaluation, subsystem:governance, type:research, type:spec, type:implementation, type:test, priority:P0/P1/P2. Native board/milestone/label creation depends on connector access. Repository docs remain source of truth.
+
+## P2 research preparation — 2026-11-29
+P2 research preparation: proposed local-first social plan, ADR-0008 and test matrix; no runtime changes or P2 gate advancement. P1 main 6f59314 (#53) exact premerge 77/77 identity and 230/230 integration, postmerge CI blocked; PR #54 remains draft. See docs/planning/P2-WORK-PLAN.md.

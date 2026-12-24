@@ -1,0 +1,22 @@
+{
+  "status": "proposed",
+  "verificationClockMs": 1700000000000,
+  "networkId": "BY3Go3O79C4cMs1fNw7kieYanIFUOlChVqr4UQTb7As",
+  "rootPeerId": "oXW9AQf3jiA27aTsSVSBCqaFxk5qAzWzxwQwbLXkIv0",
+  "vectors": [
+    {
+      "label": "active",
+      "wire": "{\"body\":{\"v\":1,\"network\":\"BY3Go3O79C4cMs1fNw7kieYanIFUOlChVqr4UQTb7As\",\"root\":\"oXW9AQf3jiA27aTsSVSBCqaFxk5qAzWzxwQwbLXkIv0\",\"seq\":1,\"issued\":1700000000000,\"expires\":1700003600000,\"alias\":\"genesis\",\"bio\":\"Synthetic \\\"profile\\\" \\\\ fixture\",\"withdrawn\":false},\"rootSpki\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzyjOghZzH3PqLAiuATmoRj0wJbKu8Y0qFOANMDSni_Y4oA0KhtPOcAPkP7qJxakjjV6FHY7cCvnhLvxOuQkeSg\",\"signature\":\"Lg-aiWbO5jPLJ1GP4PRxK6t4Dh6wFJJVbRHsDx4rDNP3EtzKY0CxaTNkNJVY5wGmacHjvr3CA_7TizL3gz3z5A\"}",
+      "canonicalUtf8": "[\"synapse/p2/profile/v1\",1,\"BY3Go3O79C4cMs1fNw7kieYanIFUOlChVqr4UQTb7As\",\"oXW9AQf3jiA27aTsSVSBCqaFxk5qAzWzxwQwbLXkIv0\",1,1700000000000,1700003600000,\"genesis\",\"Synthetic \\\"profile\\\" \\\\ fixture\",false]",
+      "sha256": "CjnFhSmSiUF_-o2mHnO8KkPoHtEVNgcHJ5nG4erdJrY",
+      "wireBytes": 494
+    },
+    {
+      "label": "withdrawal",
+      "wire": "{\"body\":{\"v\":1,\"network\":\"BY3Go3O79C4cMs1fNw7kieYanIFUOlChVqr4UQTb7As\",\"root\":\"oXW9AQf3jiA27aTsSVSBCqaFxk5qAzWzxwQwbLXkIv0\",\"seq\":2,\"issued\":1700000000000,\"expires\":0,\"alias\":\"\",\"bio\":\"\",\"withdrawn\":true},\"rootSpki\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzyjOghZzH3PqLAiuATmoRj0wJbKu8Y0qFOANMDSni_Y4oA0KhtPOcAPkP7qJxakjjV6FHY7cCvnhLvxOuQkeSg\",\"signature\":\"1LDVlq7ATUESbVo3L4oLzzCFt7rRjSLnBLrOyiHDoc0GSm6HoH1wc3G0Bo3gTERlDiX9_6ax_1hGedB2XI5UwQ\"}",
+      "canonicalUtf8": "[\"synapse/p2/profile/v1\",1,\"BY3Go3O79C4cMs1fNw7kieYanIFUOlChVqr4UQTb7As\",\"oXW9AQf3jiA27aTsSVSBCqaFxk5qAzWzxwQwbLXkIv0\",2,1700000000000,0,\"\",\"\",true]",
+      "sha256": "L_843o5TaGlhBwO82vzmCEI90adO3Oml20PhYdT9jVc",
+      "wireBytes": 442
+    }
+  ]
+}
