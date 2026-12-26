@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "status": "candidate-not-verified",
+  "repository": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+  "license": "Apache-2.0 (publisher-declared; review pending)",
+  "executionAllowed": false,
+  "architecture": {
+    "modelType": "llama",
+    "layers": 30,
+    "hiddenSize": 576,
+    "attentionHeads": 9,
+    "keyValueHeads": 3,
+    "vocabSize": 49152,
+    "weightDtype": "bfloat16"
+  },
+  "artifacts": [
+    {
+      "path": "model.safetensors",
+      "sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c",
+      "hashOrigin": "publisher metadata; local bytes not obtained"
+    },
+    {
+      "path": "config.json",
+      "sha256": null
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": null
+    }
+  ],
+  "notes": "No weights or tokenizer downloaded. No automatic download. No execution until independently verified complete pins, reference, resource and consent controls, and reviewed loader."
+}
