@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P2-02 signed profile exchange research</title>
+</head>
+<body>
+  <main>Isolated P2 profile exchange experiment. Synthetic identities and profiles only.</main>
+  <script type="module">
+    import {installP2ProfileExchangePage} from './browser-page.mjs';
+    window.__p2ProfileExchange = installP2ProfileExchangePage();
+  </script>
+</body>
+</html>

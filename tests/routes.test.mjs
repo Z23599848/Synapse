@@ -88,3 +88,4 @@ test("mutating caller endpoints cannot convert positive advertisement into withd
  assert.deepEqual((await verifyRoute(wire,networkId)).body.endpoints,endpoints);
  assert.equal(rb.cache.get(ia.peerId),null);assert.equal(b.links.get(ia.peerId).seen.size,0);
 });
+test("route signing requires an explicit bounded endpoint array",async()=>{const id=await createIdentity();for(const bad of ["",new Set(endpoints),new Set()])await assert.rejects(signRoute(id,{networkId,seq:1,endpoints:bad,now}),/Route endpoint budget/);assert.deepEqual((await verifyRoute(await signRoute(id,{networkId,seq:1,endpoints:[],now}),networkId,now)).body.endpoints,[]);assert.deepEqual((await verifyRoute(await signRoute(id,{networkId,seq:2,endpoints,now}),networkId,now)).body.endpoints,endpoints)});
