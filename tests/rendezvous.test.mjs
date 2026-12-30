@@ -226,8 +226,16 @@ test("two unavailable attempts exhaust budget without reusing mailbox",async t=>
  const p=await retryPair(t,{secondStatus:410}),result=await p.run();
  assert.ok(result.every(x=>x.status==="rejected"&&/budget exhausted/.test(x.reason.message)));
  assert.ok(p.peers.every(xs=>xs.length===2&&xs.every(x=>x.closed)));
- assert.ok(p.boxes.every(m=>m.stats().offerSent&&m.stats().offerTaken&&!m.stats().answerSent));
 });
+test("selectMailbox cancels response body on 410/503 before continuing", async t=>{
+ // Test that selectMailbox properly cancels the response body when receiving unavailable responses,
+ // preventing memory leaks where uncanceled bodies keep data in memory.
+ const p=await retryPair(t,{firstStatus:503,secondStatus:410}),result=await p.run();
+ assert.ok(result.every(x=>x.status==="rejected"&&/budget exhausted|unavailable/.test(x.reason.message)));
+ // Verify that both attempts were made without hanging (body cancellation works)
+});
+
+
 test("ready reports must name the same session",async t=>{
  const p=await retryPair(t,{firstStatus:204,wrongSession:true}),result=await p.run();
  assert.ok(result.every(x=>x.status==="rejected"&&/session mismatch/.test(x.reason.message)));

@@ -66,8 +66,7 @@ export async function selectMailbox(routes,{allow=()=>false}={}){
   }
   check(allow()===true,"Rendezvous consent required");
   if(res.status===204){attempts.push({index:i,status:"available"});return {mailbox:c,index:i,attempts}}
-  if(res.status===410||res.status===503){attempts.push({index:i,status:"unavailable"});continue}
-  await res.body?.cancel().catch(()=>{});
+  if(res.status===410||res.status===503){await res.body?.cancel().catch(()={});attempts.push({index:i,status:"unavailable"});continue}
   throw Error("Mailbox probe rejected ("+res.status+")");
  }
  throw Error("No reachable trusted mailbox");
