@@ -66,7 +66,7 @@ export async function selectMailbox(routes,{allow=()=>false}={}){
   }
   check(allow()===true,"Rendezvous consent required");
   if(res.status===204){attempts.push({index:i,status:"available"});return {mailbox:c,index:i,attempts}}
-  if(res.status===410||res.status===503){attempts.push({index:i,status:"unavailable"});continue}
+  if(res.status===410||res.status===503){attempts.push({index:i,status:"unavailable"});await res.body?.cancel().catch(()=>{});continue}
   await res.body?.cancel().catch(()=>{});
   throw Error("Mailbox probe rejected ("+res.status+")");
  }
